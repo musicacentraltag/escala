@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Escala de Música · Central Taguatinga</title>
+<style>
+:root{--bg:#F1F2F7;--surface:#fff;--surface2:#E8EAF1;--fg:#1A1E2C;--muted:#586078;--line:#D8DBE6;--accent:#1F5F5B;--accent-fg:#fff;--ok:#1B7443;--ok-soft:#D8F0E1;--warn:#8F5A00;--warn-soft:#FAEAC6;--bad:#B3261E;--bad-soft:#F8D9D6;--neg-soft:#DAE4F1;--neg:#38557C}
+@media(prefers-color-scheme:dark){:root{--bg:#0F121B;--surface:#181C28;--surface2:#222738;--fg:#E8EAF2;--muted:#9AA2B8;--line:#2D3347;--accent:#58C4BB;--accent-fg:#08201E;--ok:#72D69C;--ok-soft:#163421;--warn:#F2C060;--warn-soft:#3A2B0C;--bad:#FF9088;--bad-soft:#40191B;--neg-soft:#1E2C43;--neg:#9EBCE8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 16px 40px}
+.wrap{max-width:900px;margin:0 auto}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0}
+header.top b{font-size:18px}header.top small{display:block;color:var(--muted)}
+h2{margin:6px 0 10px;font-size:22px}h3{margin:0 0 8px;font-size:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.muted{color:var(--muted)}.help{font-size:14px;color:var(--muted)}
+button,.btn{font:inherit;line-height:1.3;display:inline-block;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:9px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{background:var(--surface2)}button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.sm{padding:5px 10px;font-size:14px}button.danger{color:var(--bad)}button[disabled]{opacity:.5;cursor:not-allowed}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);margin-bottom:10px}label.f input,label.f select{width:100%;font-weight:400;color:var(--fg)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-block;line-height:1.5;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--surface2)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs a{padding:10px 14px;text-decoration:none;color:var(--muted);font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs a.on{color:var(--fg);border-color:var(--accent)}
+.termo{background:var(--surface2);border-radius:10px;padding:12px;white-space:pre-wrap;font-size:15px}
+.note{background:var(--neg-soft);color:var(--neg);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.note.bad{background:var(--bad-soft);color:var(--bad)}.note.warn{background:var(--warn-soft);color:var(--warn)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0}.chk input{margin-top:4px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;max-width:90vw;z-index:50}
+.members{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted" style="padding-top:30px">Carregando…</p></div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WD=['dom','seg','ter','qua','qui','sex','sáb'],MN=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const fd=s=>{const d=new Date(s+'T12:00:00');return `${WD[d.getDay()]}, ${d.getDate()} ${MN[d.getMonth()]}${d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():''}`};
+const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
+const base=location.origin+location.pathname;
+const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
+const shell=(inner,right='')=>`<header class="top"><div><b>Escala de Música</b><small>Departamento de Música · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}`;
+const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
+
+/* ============ LINK PESSOAL (sem login) ============ */
+async function viewLink(token){
+  const {data:info,error}=await db.rpc('link_info',{p_token:token});
+  if(error){app.innerHTML=shell(`<div class="note bad">Não consegui carregar agora. Tente de novo em instantes.</div>`);return}
+  if(!info){app.innerHTML=shell(`<div class="card"><h2>Link não encontrado</h2><p class="muted">Este link não é válido ou foi desativado. Peça um novo à gestão do departamento.</p></div>`);return}
+  if(info.aceite_pendente){
+    app.innerHTML=shell(`<div class="card"><h2>Olá, ${esc(info.nome)}!</h2>
+      <p>Antes de começar, leia como o Departamento de Música usa os seus dados.</p>
+      <div class="termo">${esc(info.termo_texto)}</div>
+      <label class="chk"><input type="checkbox" id="ac1"><span>Li e concordo com o uso dos meus dados para organizar as escalas.</span></label>
+      <label class="chk"><input type="checkbox" id="ac2"><span>(Opcional) Autorizo guardar o <b>dia e o mês</b> do meu aniversário apenas para felicitações pelo Ministério da Música.</span></label>
+      <div class="acts" style="margin-top:12px"><button class="primary" id="aceitar" disabled>Aceitar e continuar</button></div></div>`);
+    $('#ac1').onchange=e=>$('#aceitar').disabled=!e.target.checked;
+    $('#aceitar').onclick=async()=>{const {error}=await db.rpc('link_aceitar',{p_token:token,p_aniversario:$('#ac2').checked});if(error)return erro(error);viewLink(token)};
+    return}
+  const est={pendente:['Falta confirmar','warn'],confirmado:['Confirmado','ok'],recusou:['Não posso','bad']};
+  const esc_=(info.escalas||[]).map(e=>`<div class="row"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
+    <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
+    <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button></div></div>`).join('')||'<p class="muted">Você não tem escalas futuras.</p>';
+  const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
+  app.innerHTML=shell(`<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
+    <div class="card"><h3>Minhas próximas escalas</h3>${esc_}</div>
+    <div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
+      <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>`);
+  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_confirmar',{p_token:token,p_equipe:+b.dataset.c,p_estado:b.dataset.v});if(error)return erro(error);toast('Registrado.');viewLink(token)});
+  app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:b.dataset.rm,p_indisponivel:false});if(error)return erro(error);viewLink(token)});
+  $('#add').onclick=async()=>{const d=$('#nd').value;if(!d)return toast('Escolha uma data.');const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:d,p_indisponivel:true});if(error)return erro(error);toast('Data marcada.');viewLink(token)};
+}
+
+/* ============ LOGIN + GESTÃO ============ */
+async function viewGestao(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){
+    app.innerHTML=shell(`<div class="card"><h2>Entrar</h2><p class="muted">Use o seu Gmail. Se você é integrante e recebeu um link pessoal, use o link, sem precisar entrar aqui.</p>
+      <div class="acts"><button class="primary" id="g">Entrar com Google</button></div>
+      <p class="help" style="margin-top:12px">Dúvidas? Fale com musicacentraltaguatinga@gmail.com</p></div>`);
+    $('#g').onclick=async()=>{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:base}});if(error)erro(error)};return}
+  history.replaceState(null,'',base+location.hash);
+  const {data:perfil,error}=await db.from('perfis').select('*').eq('id',session.user.id).maybeSingle();
+  const out=`<button class="sm" id="sair">Sair</button>`;
+  const sair=()=>{$('#sair').onclick=async()=>{await db.auth.signOut();location.hash='';location.reload()}};
+  if(error||!perfil){app.innerHTML=shell(`<div class="note bad">Não consegui carregar o seu perfil. ${esc(error?.message||'')}</div>`,out);sair();return}
+  if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
+  if(perfil.papel!=='admin'){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
+  const tab=(location.hash.match(/^#\/(pessoas|escalas|termo)/)||[])[1]||'pessoas';
+  const tabs=`<nav class="tabs">${[['pessoas','Pessoas'],['escalas','Escalas'],['termo','Termo']].map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
+  app.innerHTML=shell(tabs+'<div id="v"><p class="muted">Carregando…</p></div>',out);sair();
+  ({pessoas:vPessoas,escalas:vEscalas,termo:vTermo})[tab]();
+}
+const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
+function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
+async function vPessoas(){
+  const [p,a,t]=await Promise.all([db.from('pessoas').select('*').order('nome'),db.from('aceites').select('pessoa_id,versao'),db.from('termos').select('versao').order('versao',{ascending:false}).limit(1)]);
+  if(p.error)return $('#v').innerHTML=`<div class="note bad">${esc(p.error.message)}</div>`;
+  const vmax=t.data?.[0]?.versao,ok=new Set((a.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
+  const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
+    return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
+    <div class="acts"><span class="pill ${ok.has(x.id)?'ok':'warn'}">${ok.has(x.id)?'Aceite feito':'Aceite pendente'}</span>
+    <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
+    <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
+  $('#v').innerHTML=`<div class="card"><h3>Cadastrar pessoa</h3><div class="grid2">
+    <label class="f">Nome<input id="n" maxlength="80"></label><label class="f">Função<select id="f">${FUN.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+    <label class="f">Voz (naipe)<select id="nq">${NAI.map(x=>`<option>${x}</option>`).join('')}</select></label><label class="f">WhatsApp (com DDD)<input id="w" inputmode="tel" placeholder="61 9 0000-0000"></label></div>
+    <p class="help">Só adultos nesta fase. O aniversário é a própria pessoa que autoriza ao aceitar o termo.</p><button class="primary" id="ad">Cadastrar</button></div>
+    <div class="card"><h3>Pessoas (${p.data.length})</h3>${p.data.map(linha).join('')||'<p class="muted">Ninguém cadastrado ainda.</p>'}</div>`;
+  $('#ad').onclick=async()=>{const nome=$('#n').value.trim();if(!nome)return toast('Digite o nome.');
+    const {error}=await db.from('pessoas').insert({nome,funcao:$('#f').value,naipe:$('#nq').value||null,whatsapp:$('#w').value.trim()||null});if(error)return erro(error);toast('Cadastrado.');vPessoas()};
+  document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('Link copiado.')}catch{prompt('Copie o link:',b.dataset.copy)}});
+  document.querySelectorAll('[data-tog]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('pessoas').update({ativo:b.dataset.at!=='true'}).eq('id',+b.dataset.tog);if(error)return erro(error);vPessoas()});
+}
+async function vEscalas(){
+  const [e,p]=await Promise.all([db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',hoje()).order('data'),db.from('pessoas').select('id,nome,funcao,naipe').eq('ativo',true).order('nome')]);
+  if(e.error||p.error)return $('#v').innerHTML=`<div class="note bad">${esc((e.error||p.error).message)}</div>`;
+  const nm=id=>p.data.find(x=>x.id===id)?.nome||'?',est={pendente:'warn',confirmado:'ok',recusou:'bad'};
+  const CULTOS=['Culto Divino','Culto de oração','Programação de domingo','Evento especial'];
+  $('#v').innerHTML=`<div class="card"><h3>Nova escala</h3><div class="grid2">
+    <label class="f">Data<input type="date" id="d" min="${hoje()}"></label><label class="f">Culto<select id="c">${CULTOS.map(x=>`<option>${x}</option>`).join('')}</select></label>
+    <label class="f">Equipe<input id="q" placeholder="Equipe A" maxlength="30"></label><label class="f">Ministro(a)<select id="m"><option value="">—</option>${p.data.filter(x=>/^Minist/.test(x.funcao)).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
+    <p class="help" style="margin:0 0 6px">Integrantes</p><div class="members">${p.data.map(x=>`<label class="chk"><input type="checkbox" value="${x.id}"><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')||'<span class="muted">Cadastre pessoas primeiro.</span>'}</div>
+    <div class="acts" style="margin-top:10px"><button class="primary" id="cr">Criar escala</button></div></div>
+    <div class="card"><h3>Próximas escalas (${e.data.length})</h3>${e.data.map(x=>`<div class="row"><div><b>${fd(x.data)}</b> · ${esc(x.culto)} · ${esc(x.equipe)}${x.especial?' <span class="pill">especial</span>':''}
+      <div class="help">Ministro(a): ${x.ministro_id?esc(nm(x.ministro_id)):'—'}</div>
+      <div class="help">${x.equipe_membros.map(m=>`${esc(nm(m.pessoa_id))} <span class="pill ${est[m.confirmacao]}">${m.confirmacao}</span>`).join(' · ')||'Sem integrantes'}</div></div>
+      <button class="sm danger" data-del="${x.id}">Excluir</button></div>`).join('')||'<p class="muted">Nenhuma escala futura.</p>'}</div>`;
+  $('#cr').onclick=async()=>{const d=$('#d').value,q=$('#q').value.trim();if(!d||!q)return toast('Informe data e equipe.');
+    const {data:eq,error}=await db.from('equipes').insert({data:d,culto:$('#c').value,equipe:q,ministro_id:$('#m').value?+$('#m').value:null,especial:$('#c').value==='Evento especial'}).select('id').single();if(error)return erro(error);
+    const ids=[...document.querySelectorAll('.members input:checked')].map(i=>+i.value);
+    if(ids.length){const r=await db.from('equipe_membros').insert(ids.map(i=>({equipe_id:eq.id,pessoa_id:i})));if(r.error)return erro(r.error)}
+    toast('Escala criada.');vEscalas()};
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const {error}=await db.from('equipes').delete().eq('id',+b.dataset.del);if(error)return erro(error);vEscalas()});
+}
+async function vTermo(){
+  const {data,error}=await db.from('termos').select('*').order('versao',{ascending:false}).limit(1);
+  $('#v').innerHTML=error?`<div class="note bad">${esc(error.message)}</div>`:`<div class="card"><h3>Termo vigente · versão ${data[0].versao}</h3><div class="termo">${esc(data[0].texto)}</div><p class="help">Este texto é um rascunho: revise com a diretora e o pastor antes do uso real. Para alterar, avise para eu publicar uma nova versão; quem já aceitou precisará aceitar de novo.</p></div>`;
+}
+
+/* ============ DIAGNÓSTICO ============ */
+async function viewDiag(){
+  const t=[];const add=(n,ok,d='')=>t.push(`<div class="row"><span>${ok?'✔':'✖'} ${esc(n)}</span><span class="pill ${ok?'ok':'bad'}">${ok?'ok':'falhou'}</span>${d?`<div class="help" style="width:100%">${esc(d)}</div>`:''}</div>`);
+  const r1=await db.rpc('link_info',{p_token:'teste-invalido'});add('Servidor responde e link inválido volta vazio',!r1.error&&r1.data===null,r1.error?.message);
+  for(const tb of ['pessoas','equipes','equipe_membros','termos','aceites','indisponibilidades','auditoria','perfis','config']){
+    const r=await db.from(tb).select('*').limit(1);add(`Visitante sem login NÃO lê "${tb}"`,!!r.error||(r.data&&r.data.length===0),r.error?r.error.message:(r.data.length?'ATENÇÃO: devolveu linhas':'devolveu 0 linhas'))}
+  for(const v of ['pastor_resumo','pessoas_equipe']){const r=await db.from(v).select('*').limit(1);add(`Visitante sem login NÃO lê a visão "${v}"`,!!r.error||(r.data&&r.data.length===0),r.error?.message)}
+  app.innerHTML=shell(`<div class="card"><h2>Diagnóstico</h2><p class="muted">Confere se o banco está ligado e se um visitante sem login realmente não enxerga nada. Tudo deve aparecer com ✔.</p>${t.join('')}</div>`);
+}
+
+/* ============ ROTEADOR ============ */
+async function rota(){
+  const h=location.hash,m=h.match(/^#\/p\/([A-Za-z0-9]{20,})$/);
+  try{ if(m) await viewLink(m[1]); else if(h==='#/diagnostico') await viewDiag(); else await viewGestao() }
+  catch(e){app.innerHTML=shell(`<div class="note bad">Algo deu errado: ${esc(e.message||e)}</div>`)}
+}
+addEventListener('hashchange',rota);rota();
+</script>
+</body>
+</html>
