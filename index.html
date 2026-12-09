@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Escala de Música · Central Taguatinga</title>
+<title>SIM · Sistema Integrado de Ministérios</title>
 <style>
 :root{--bg:#F1F2F7;--surface:#fff;--surface2:#E8EAF1;--fg:#1A1E2C;--muted:#586078;--line:#D8DBE6;--accent:#1F5F5B;--accent-fg:#fff;--ok:#1B7443;--ok-soft:#D8F0E1;--warn:#8F5A00;--warn-soft:#FAEAC6;--bad:#B3261E;--bad-soft:#F8D9D6;--neg-soft:#DAE4F1;--neg:#38557C}
 @media(prefers-color-scheme:dark){:root{--bg:#0F121B;--surface:#181C28;--surface2:#222738;--fg:#E8EAF2;--muted:#9AA2B8;--line:#2D3347;--accent:#58C4BB;--accent-fg:#08201E;--ok:#72D69C;--ok-soft:#163421;--warn:#F2C060;--warn-soft:#3A2B0C;--bad:#FF9088;--bad-soft:#40191B;--neg-soft:#1E2C43;--neg:#9EBCE8}}
@@ -52,7 +52,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>Escala de Música</b><small>Departamento de Música · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
