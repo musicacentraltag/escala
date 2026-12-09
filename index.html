@@ -90,7 +90,7 @@ async function viewGestao(){
   if(!session){
     app.innerHTML=shell(`<div class="card"><h2>Entrar</h2><p class="muted">Use o seu Gmail. Se você é integrante e recebeu um link pessoal, use o link, sem precisar entrar aqui.</p>
       <div class="acts"><button class="primary" id="g">Entrar com Google</button></div>
-      <p class="help" style="margin-top:12px">Dúvidas? Fale com musicacentraltaguatinga@gmail.com</p></div>`);
+      <p class="help" style="margin-top:12px">Dúvidas? Fale com musicacentraltaguatinga@gmail.com · <a href="privacidade.html">Privacidade</a></p></div>`);
     $('#g').onclick=async()=>{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:base}});if(error)erro(error)};return}
   history.replaceState(null,'',base+location.hash);
   const {data:perfil,error}=await db.from('perfis').select('*').eq('id',session.user.id).maybeSingle();
