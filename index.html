@@ -126,23 +126,50 @@ async function vPessoas(){
   document.querySelectorAll('[data-tog]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('pessoas').update({ativo:b.dataset.at!=='true'}).eq('id',+b.dataset.tog);if(error)return erro(error);vPessoas()});
 }
 async function vEscalas(){
-  const [e,p]=await Promise.all([db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',hoje()).order('data'),db.from('pessoas').select('id,nome,funcao,naipe').eq('ativo',true).order('nome')]);
+  const [e,p,gr,gm]=await Promise.all([db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',hoje()).order('data'),db.from('pessoas').select('id,nome,funcao,naipe').eq('ativo',true).order('nome'),
+    db.from('grupos').select('nome,ministro_id').order('nome'),db.from('grupo_membros').select('grupo,pessoa_id')]);
   if(e.error||p.error)return $('#v').innerHTML=`<div class="note bad">${esc((e.error||p.error).message)}</div>`;
+  // equipes fixas (Equipe A, B...): se ainda não existirem no banco, o campo volta a ser texto livre
+  const G=(gr.error||gm.error)?[]:(gr.data||[]).map(g=>({nome:g.nome,min:g.ministro_id,mem:(gm.data||[]).filter(x=>x.grupo===g.nome).map(x=>x.pessoa_id)}));
   const nm=id=>p.data.find(x=>x.id===id)?.nome||'?',est={pendente:'warn',confirmado:'ok',recusou:'bad'};
   const CULTOS=['Culto Divino','Culto de oração','Programação de domingo','Evento especial'];
+  const POR_DIA={6:'Culto Divino',0:'Programação de domingo',3:'Culto de oração'};
   $('#v').innerHTML=`<div class="card"><h3>Nova escala</h3><div class="grid2">
     <label class="f">Data<input type="date" id="d" min="${hoje()}"></label><label class="f">Culto<select id="c">${CULTOS.map(x=>`<option>${x}</option>`).join('')}</select></label>
-    <label class="f">Equipe<input id="q" placeholder="Equipe A" maxlength="30"></label><label class="f">Ministro(a)<select id="m"><option value="">—</option>${p.data.filter(x=>/^Minist/.test(x.funcao)).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
-    <p class="help" style="margin:0 0 6px">Integrantes</p><div class="members">${p.data.map(x=>`<label class="chk"><input type="checkbox" value="${x.id}"><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')||'<span class="muted">Cadastre pessoas primeiro.</span>'}</div>
+    <label class="f">Equipe${G.length?`<select id="q"><option value="">Escolha a equipe…</option>${G.map(g=>`<option>${esc(g.nome)}</option>`).join('')}<option value="__outra">Outra equipe (evento especial)…</option></select><input id="qo" placeholder="Nome da equipe" maxlength="30" hidden>`:`<input id="q" placeholder="Equipe A" maxlength="30">`}</label>
+    <label class="f">Ministro(a)<select id="m"><option value="">—</option>${p.data.filter(x=>/^Minist/.test(x.funcao)).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
+    <p class="help" id="resumo" style="margin:4px 0 6px"></p><div id="aviso"></div>
+    <details id="aj"><summary class="help" style="cursor:pointer">Ajustar integrantes (só para exceções, como uma troca de última hora ou um evento especial)</summary>
+    <div class="members" style="margin-top:6px">${p.data.map(x=>`<label class="chk"><input type="checkbox" value="${x.id}"><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')||'<span class="muted">Cadastre pessoas primeiro.</span>'}</div></details>
     <div class="acts" style="margin-top:10px"><button class="primary" id="cr">Criar escala</button></div></div>
     <div class="card"><h3>Próximas escalas (${e.data.length})</h3>${e.data.map(x=>`<div class="row"><div><b>${fd(x.data)}</b> · ${esc(x.culto)} · ${esc(x.equipe)}${x.especial?' <span class="pill">especial</span>':''}
       <div class="help">Ministro(a): ${x.ministro_id?esc(nm(x.ministro_id)):'—'}</div>
       <div class="help">${x.equipe_membros.map(m=>`${esc(nm(m.pessoa_id))} <span class="pill ${est[m.confirmacao]}">${m.confirmacao}</span>`).join(' · ')||'Sem integrantes'}</div></div>
       <button class="sm danger" data-del="${x.id}">Excluir</button></div>`).join('')||'<p class="muted">Nenhuma escala futura.</p>'}</div>`;
-  $('#cr').onclick=async()=>{const d=$('#d').value,q=$('#q').value.trim();if(!d||!q)return toast('Informe data e equipe.');
-    const {data:eq,error}=await db.from('equipes').insert({data:d,culto:$('#c').value,equipe:q,ministro_id:$('#m').value?+$('#m').value:null,especial:$('#c').value==='Evento especial'}).select('id').single();if(error)return erro(error);
-    const ids=[...document.querySelectorAll('.members input:checked')].map(i=>+i.value);
-    if(ids.length){const r=await db.from('equipe_membros').insert(ids.map(i=>({equipe_id:eq.id,pessoa_id:i})));if(r.error)return erro(r.error)}
+  const eq=()=>G.length?($('#q').value==='__outra'?$('#qo').value.trim():$('#q').value):$('#q').value.trim();
+  const marcados=()=>[...document.querySelectorAll('.members input:checked')].map(i=>+i.value);
+  async function refresh(){
+    const ids=marcados(),m=$('#m').value,d=$('#d').value;
+    $('#resumo').textContent=ids.length||m?`${m?'Ministro(a): '+nm(+m)+'. ':''}${ids.length} integrante${ids.length===1?'':'s'}: ${ids.map(nm).join(', ')||'nenhum'}.`:'Escolha a data e a equipe: o ministro(a) e os integrantes são preenchidos sozinhos.';
+    let av='';
+    if(d){const r=await db.from('indisponibilidades').select('pessoa_id').eq('data',d);
+      if(!r.error){const bl=new Set((r.data||[]).map(x=>x.pessoa_id)),q=[...ids,...(m?[+m]:[])].filter(i=>bl.has(i));
+        if(q.length)av=`<div class="note warn">Atenção: ${q.map(nm).join(', ')} marcou${q.length>1?'ram':''} que não pode nesta data.</div>`}}
+    $('#aviso').innerHTML=av}
+  $('#d').onchange=()=>{const d=$('#d').value;if(d){const c=POR_DIA[new Date(d+'T12:00:00').getDay()];if(c)$('#c').value=c}refresh()};
+  $('#c').onchange=refresh;$('#m').onchange=refresh;
+  document.querySelectorAll('.members input').forEach(i=>i.onchange=refresh);
+  if(G.length)$('#q').onchange=()=>{const v=$('#q').value;$('#qo').hidden=v!=='__outra';
+    const g=G.find(x=>x.nome===v);
+    document.querySelectorAll('.members input').forEach(i=>i.checked=!!g&&g.mem.includes(+i.value));
+    $('#m').value=g&&g.min?String(g.min):'';
+    if(v==='__outra'){$('#aj').open=true}refresh()};
+  refresh();
+  $('#cr').onclick=async()=>{const d=$('#d').value,q=eq();if(!d||!q)return toast('Informe a data e a equipe.');
+    const {data:ex,error}=await db.from('equipes').insert({data:d,culto:$('#c').value,equipe:q,ministro_id:$('#m').value?+$('#m').value:null,especial:$('#c').value==='Evento especial'}).select('id').single();
+    if(error)return error.code==='23505'?toast('Já existe uma escala dessa equipe nessa data e culto.'):erro(error);
+    const ids=marcados();
+    if(ids.length){const r=await db.from('equipe_membros').insert(ids.map(i=>({equipe_id:ex.id,pessoa_id:i})));if(r.error)return erro(r.error)}
     toast('Escala criada.');vEscalas()};
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const {error}=await db.from('equipes').delete().eq('id',+b.dataset.del);if(error)return erro(error);vEscalas()});
 }
