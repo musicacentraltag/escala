@@ -58,6 +58,26 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);m
 .termo .ass{color:var(--muted);font-size:14px}
 .note.ok{background:var(--ok-soft);color:var(--ok);font-weight:600}
 .row.conf,.row.rec{border-radius:8px;padding-left:10px;padding-right:10px}.row.conf{background:var(--ok-soft)}.row.rec{background:var(--bad-soft)}
+#printdoc{display:none}
+@media print{
+  @page{size:A4 landscape;margin:0}
+  body.printing{background:#fff;padding:0;margin:0}
+  body.printing .wrap,body.printing #toast,body.printing #modal{display:none!important}
+  body.printing #printdoc{display:block}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printdoc .pg{width:297mm;height:209mm;position:relative;overflow:hidden;page-break-after:always;break-after:page;font-family:Arial,Helvetica,sans-serif;color:#111;background:#fff}
+  #printdoc .pg:last-child{page-break-after:auto;break-after:auto}
+  #printdoc .ph{background:#1F5F5B;color:#fff;height:20mm;padding:0 14mm;display:flex;align-items:center;justify-content:space-between}
+  #printdoc .ph b{font-size:21px}#printdoc .ph span{font-size:12px;opacity:.95}
+  #printdoc table{width:calc(100% - 28mm);margin:9mm 14mm 0;border-collapse:collapse;font-size:12.5px}
+  #printdoc th{background:#1F5F5B;color:#fff;text-align:left;padding:7px 9px;font-size:11.5px;border:1px solid #1F5F5B}
+  #printdoc td{padding:0 9px;height:10.6mm;border:1px solid #8a9a97;vertical-align:middle}
+  #printdoc tr.sab td{background:#eef2f0;font-weight:600}
+  #printdoc td.d{font-weight:700}#printdoc td small{display:block;font-size:9.5px;color:#555;font-weight:400}
+  #printdoc .vz{color:#777;font-weight:400}
+  #printdoc .compacto td{height:8.6mm;font-size:11.5px}
+  #printdoc .pf{position:absolute;left:14mm;right:14mm;bottom:8mm;display:flex;justify-content:space-between;gap:16px;font-size:10px;color:#555}
+}
 </style>
 </head>
 <body>
@@ -75,7 +95,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.5 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.6 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -373,7 +393,7 @@ async function vCalendario(ym){
   const rec=()=>vCalendario(ym);
   document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const [d,c]=b.dataset.k.split('|');abrirEditor(d,c,rec)});
   $('#out').onclick=()=>abrirEditor('','',rec);
-  $('#pr').onclick=()=>window.print();
+  $('#pr').onclick=()=>abrirImpressao(ym,P);
   $('#cp').onclick=async()=>{const t=textoMes(ym,P);try{await navigator.clipboard.writeText(t);toast('Texto copiado. Cole no WhatsApp.')}catch{prompt('Copie o texto:',t)}};
   if(S.abrir&&S.abrir.slice(0,7)===ym){const [d,c]=S.abrir.split('|');S.abrir=null;abrirEditor(d,c,rec)}
 }
@@ -546,6 +566,50 @@ function termoHTML(t){
     else h+=`<p>${inl(x)}</p>`;
   }
   fecha();return h;
+}
+
+/* ---------- Impressão / PDF no formato da escala do departamento (A4 paisagem, um mês por página) ---------- */
+const DIA_LONGO=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+const MES_NOME=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const SIT_AP={confirmado:'Confirmado',a_confirmar:'A confirmar',aguardando:'A confirmar',recusou:'Recusou'};
+function paginaImpressao(ym,cultos,num){
+  const [y,m]=ym.split('-').map(Number);
+  const linhas=cultos.filter(c=>CULTO_DIA[dow(c.data)]||c.eq.length||c.aps.length||c.dir);
+  const vazio='<span class="vz">A definir</span>';
+  const tr=linhas.map(c=>{
+    const e=c.eq[0],sab=dow(c.data)===6,padrao=CULTO_DIA[dow(c.data)]===c.culto;
+    const letra=e?(String(e.equipe).match(/^Equipe ([A-H])$/)||[])[1]:null;
+    const equipe=e?`${letra?`<b>${letra}</b>`:`<b>${esc(e.equipe)}</b>`}${e.ministro_id?' · '+esc(nomeP(e.ministro_id)):''}`:vazio;
+    const aps=c.aps.filter(a=>a.estado!=='cancelado');
+    const msg=aps.length?esc(aps.map(nomeAp).join(' + ')):vazio;
+    const sit=aps.length?esc([...new Set(aps.map(a=>SIT_AP[a.estado]||''))].join(' / ')):vazio;
+    return `<tr class="${sab?'sab':''}"><td class="d">${c.data.slice(8)}/${c.data.slice(5,7)}</td><td>${esc(DIA_LONGO[dow(c.data)])}${padrao?'':`<small>${esc(c.culto)}</small>`}</td><td>${equipe}</td><td>${c.dir?esc(c.dir):vazio}</td><td>${msg}</td><td>${sit}</td><td></td></tr>`}).join('');
+  return `<section class="pg${linhas.length>16?' compacto':''}"><div class="ph"><b>Escala de Música ${y} · ${MES_NOME[m-1]}</b><span>Departamento de Música · IASD Central de Taguatinga</span></div>
+    <table><thead><tr><th>Data</th><th>Dia</th><th>Equipe de louvor</th><th>Direção de música</th><th>Mensagem musical</th><th>Situação</th><th>Anotações</th></tr></thead><tbody>${tr||'<tr><td colspan="7" class="vz" style="padding:18px">Nenhum culto escalado neste mês.</td></tr>'}</tbody></table>
+    <div class="pf"><span>Versão de ${hoje().split('-').reverse().join('/')}. Equipes de louvor A a H em rodízio. Escala sujeita à confirmação. Contatos e dados pessoais não aparecem neste documento.</span><span>Página ${num}</span></div></section>`;
+}
+async function abrirImpressao(ym,Patual){
+  const y=ym.slice(0,4);
+  modal(`<h3>Imprimir ou salvar em PDF</h3><p class="help">O documento sai no formato da escala do departamento: A4 em paisagem, um mês por página, sem contatos nem dados pessoais. Na janela que abrir, escolha <b>Salvar como PDF</b> ou a impressora.</p>
+    <label class="chk"><input type="radio" name="pq" value="mes" checked><span>Só ${esc(nomeMes(ym))}</span></label>
+    <label class="chk"><input type="radio" name="pq" value="ano"><span>O ano inteiro de ${y} (12 páginas)</span></label>
+    <div class="acts" style="margin-top:12px"><button class="primary" id="pg">Gerar</button><button id="x">Cancelar</button></div>`);
+  $('#x').onclick=fechaModal;
+  $('#pg').onclick=async()=>{
+    $('#pg').disabled=true;
+    try{
+      const ano=document.querySelector('input[name=pq]:checked').value==='ano';
+      const meses=ano?Array.from({length:12},(_,i)=>`${y}-${String(i+1).padStart(2,'0')}`):[ym];
+      const P=ano?await carregaPeriodo(`${y}-01-01`,`${y}-12-31`):Patual;
+      const html=meses.map((mm,i)=>paginaImpressao(mm,P.cultos.filter(c=>c.data.slice(0,7)===mm),i+1)).join('');
+      let box=document.getElementById('printdoc');if(!box){box=document.createElement('div');box.id='printdoc';document.body.appendChild(box)}
+      box.innerHTML=html;fechaModal();
+      document.body.classList.add('printing');
+      const fim=()=>{document.body.classList.remove('printing');removeEventListener('afterprint',fim)};
+      addEventListener('afterprint',fim);
+      setTimeout(()=>window.print(),50);
+    }catch(e){$('#pg').disabled=false;erro(e)}
+  };
 }
 
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
