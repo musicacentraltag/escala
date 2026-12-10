@@ -96,7 +96,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.9 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.3.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -280,7 +280,7 @@ async function abrirEditor(data,culto,depois){
     ${outras.length?`<div class="note warn">Este culto tem mais de uma equipe (${esc(outras.map(x=>x.equipe).join(', '))}). Aqui você edita só a primeira.</div>`:''}
     <div class="grid2">
       <label class="f">Equipe${S.G.length?`<select id="eq">${opt('','Sem equipe',noG?nome0:(nome0?'__outra':''))}${S.G.map(g=>opt(g.nome,g.nome,noG?nome0:'')).join('')}${opt('__outra','Outra equipe (evento especial)…',noG?'':(nome0?'__outra':''))}</select><input id="eqo" placeholder="Nome da equipe" maxlength="30" value="${noG?'':esc(nome0)}" ${noG||!nome0?'hidden':''}>`:`<input id="eq" value="${esc(nome0)}" maxlength="30" placeholder="Equipe A">`}</label>
-      <label class="f">Ministro(a)<select id="mi">${opt('','—',eq?eq.ministro_id||'':'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,eq?eq.ministro_id||'':'')).join('')}</select></label>
+      <div class="f"><span>Ministro(a)</span><div class="acts" style="gap:8px;align-items:center"><b id="mitxt" style="color:var(--fg);font-weight:600"></b><button class="sm" type="button" id="mitr">Trocar</button></div><select id="mi" hidden>${opt('','—',eq?eq.ministro_id||'':'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,eq?eq.ministro_id||'':'')).join('')}</select></div>
       <label class="f">Direção de música<select id="di">${opt('','—',C.dir)}${S.dirNomes.map(n=>opt(n,n,C.dir)).join('')}${C.dir&&!S.dirNomes.includes(C.dir)?opt(C.dir,C.dir,C.dir):''}</select></label></div>
     <div id="av"></div>
     <details id="aj"><summary class="help" style="cursor:pointer">Integrantes (<span id="nint">0</span>) — ajuste só para exceções</summary>
@@ -291,7 +291,10 @@ async function abrirEditor(data,culto,depois){
     ${eq?`<details style="margin-top:12px"><summary class="help" style="cursor:pointer">Avisar a equipe pelo WhatsApp</summary><div id="wa" style="margin-top:6px"></div></details>`:''}`);
   const ids=()=>[...document.querySelectorAll('#modal .im:checked')].map(i=>+i.value);
   const nomeEq=()=>S.G.length?($('#eq').value==='__outra'?$('#eqo').value.trim():$('#eq').value):$('#eq').value.trim();
+  const mostraMi=()=>{const s=$('#mi'),t=s.selectedOptions[0]&&s.selectedOptions[0].textContent;$('#mitxt').textContent=(!s.value||t==='—')?'Sem ministro(a)':t};
+  $('#mitr').onclick=()=>{$('#mi').hidden=false;$('#mitr').hidden=true};
   function aviso(){
+    mostraMi();
     document.querySelectorAll('#modal .im').forEach(i=>i.closest('label').classList.toggle('sel',i.checked));
     $('#nint').textContent=ids().length;
     const q=[...ids(),...($('#mi').value?[+$('#mi').value]:[])].filter(i=>bloqueados.has(i));
@@ -551,13 +554,14 @@ async function vEquipes(){
   const vocais=S.pessoas.filter(p=>!/^Minist/.test(p.funcao)||true);
   $('#v').innerHTML=`<div class="note">Mudar uma equipe aqui vale para as <b>próximas</b> escalas criadas. Escalas que já existem não mudam (edite pelo Calendário).</div>`+
     S.G.map((g,i)=>`<div class="card" data-g="${esc(g.nome)}"><h3>${esc(g.nome)} <span class="help">· ${g.mem.length} integrante${g.mem.length===1?'':'s'}</span></h3>
-      <label class="f">Ministro(a)<select class="gm">${opt('','—',g.min||'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,g.min||'')).join('')}</select></label>
+      <div class="f" style="margin-bottom:8px"><span>Ministro(a)</span><div class="acts" style="gap:8px;align-items:center"><b class="gmt" style="color:var(--fg);font-weight:600">${esc(g.min?nomeP(g.min):'Sem ministro(a)')}</b><button class="sm gtr" type="button">Trocar ministro</button></div><select class="gm" hidden>${opt('','—',g.min||'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,g.min||'')).join('')}</select></div>
       <div class="help" style="margin:4px 0 6px"><b>Integrantes desta equipe (${g.mem.length})</b></div>
       <div class="acts" style="gap:6px;margin-bottom:8px">${g.mem.map(id=>{const p=S.pessoas.find(x=>x.id===id)||{};return `<span class="pill ok">${esc(p.nome||'?')}${p.naipe?` <span style="font-weight:400">· ${esc(p.naipe)}</span>`:''}</span>`}).join('')||'<span class="muted">Nenhum integrante.</span>'}</div>
       <details><summary class="help" style="cursor:pointer">Alterar integrantes desta equipe</summary>
       <p class="help" style="margin:6px 0 4px">Marcados = fazem parte da ${esc(g.nome)}. Os marcados aparecem primeiro e em verde.</p>
       <div class="members" style="margin-top:6px">${[...vocais].sort((x,y)=>(g.mem.includes(y.id)-g.mem.includes(x.id))||x.nome.localeCompare(y.nome)).map(x=>`<label class="chk${g.mem.includes(x.id)?' sel':''}"><input type="checkbox" class="gi" value="${x.id}" ${g.mem.includes(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
       <div class="acts" style="margin-top:8px"><button class="primary sm gs">Salvar ${esc(g.nome)}</button></div></div>`).join('');
+  document.querySelectorAll('.gtr').forEach(b=>b.onclick=()=>{const c=b.closest('[data-g]'),s=c.querySelector('.gm');s.hidden=false;b.hidden=true;s.onchange=()=>{c.querySelector('.gmt').textContent=s.value?s.selectedOptions[0].textContent:'Sem ministro(a)'}});
   document.querySelectorAll('.gi').forEach(i=>i.onchange=()=>i.closest('label').classList.toggle('sel',i.checked));
   document.querySelectorAll('.gs').forEach(b=>b.onclick=async()=>{
     const card=b.closest('[data-g]'),nome=card.dataset.g,min=card.querySelector('.gm').value,sel=[...card.querySelectorAll('.gi:checked')].map(i=>+i.value);
