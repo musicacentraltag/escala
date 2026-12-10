@@ -95,7 +95,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.6 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.7 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -117,15 +117,16 @@ async function viewLink(token,op={}){
   const est={pendente:['Falta confirmar','warn'],confirmado:['Confirmado','ok'],recusou:['Não posso','bad']};
   const esc_=(info.escalas||[]).map(e=>`<div class="row${e.confirmacao==='confirmado'?' conf':e.confirmacao==='recusou'?' rec':''}"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
-    <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button></div></div>`).join('')||'<p class="muted">Você não tem escalas futuras.</p>';
+    <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||'<p class="muted">Você não tem escalas futuras.</p>';
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
   app.innerHTML=shell(`${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
-    <div class="card"><h3>Minhas próximas escalas</h3>${esc_}</div>
+    <div class="card"><h3>Minhas próximas escalas</h3>${esc_}</div>${trocasHTML(info)}
     <div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
-      <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>`,adm);if(op.msg)window.scrollTo(0,0);
+      <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>${dispHTML(info)}`,adm);if(op.msg)window.scrollTo(0,0);
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_confirmar',{p_token:token,p_equipe:+b.dataset.c,p_estado:b.dataset.v});if(error)return erro(error);viewLink(token,{msg:b.dataset.v==='confirmado'?'Presença confirmada. Obrigado!':'Registrado: você não poderá nesta escala. A gestão vai ver o seu aviso.',warn:b.dataset.v!=='confirmado'})});
   app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:b.dataset.rm,p_indisponivel:false});if(error)return erro(error);viewLink(token)});
   $('#add').onclick=async()=>{const d=$('#nd').value;if(!d)return toast('Escolha uma data.');const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:d,p_indisponivel:true});if(error)return erro(error);viewLink(token,{msg:'Data marcada: a gestão vai ver que você não pode nesse dia.'})};
+  ligaTrocas(token,info);
 }
 
 /* ============ LOGIN + GESTÃO ============ */
@@ -610,6 +611,58 @@ async function abrirImpressao(ym,Patual){
       setTimeout(()=>window.print(),50);
     }catch(e){$('#pg').disabled=false;erro(e)}
   };
+}
+
+/* ---------- Tela da pessoa: trocas de escala e disponibilidade do mês ---------- */
+const ESTADO_TROCA={pendente:['Aguardando resposta','warn'],executada:['Troca feita','ok'],recusada:['Recusada','bad'],cancelada:['Cancelada',''],expirada:['Sem resposta no prazo',''],desfeita:['Desfeita pela gestão','']};
+function trocasHTML(info){
+  const rec=info.trocas_recebidas||[],env=info.trocas_enviadas||[];
+  if(!rec.length&&!env.length)return '';
+  return `<div class="card"><h3>Trocas de escala</h3>
+    ${rec.map(t=>`<div class="row"><div><b>${esc(prim(t.de))}</b> pede para trocar com você
+      <div class="help">Você passaria a servir em <b>${fd(t.data_dela)}</b> (${esc(t.culto_dela)}, ${esc(t.equipe_dela)}) e ${esc(prim(t.de))} serviria em <b>${fd(t.sua_data)}</b> (${esc(t.seu_culto)}). Responda até ${fd(t.prazo)}.</div></div>
+      <div class="acts"><button class="sm primary" data-tr-ok="${t.id}">Aceitar</button><button class="sm" data-tr-no="${t.id}">Recusar</button></div></div>`).join('')}
+    ${env.map(t=>{const s=ESTADO_TROCA[t.estado]||[t.estado,''];return `<div class="row"><div>Seu pedido a <b>${esc(prim(t.com))}</b>
+      <div class="help">${fd(t.sua_data)} ⇄ ${fd(t.nova_data)}${t.estado==='pendente'?` · aguardando até ${fd(t.prazo)}`:''}${t.motivo?' · '+esc(t.motivo):''}</div></div>
+      <div class="acts"><span class="pill ${s[1]}">${s[0]}</span>${t.estado==='pendente'?`<button class="sm" data-tr-cancel="${t.id}">Cancelar pedido</button>`:''}</div></div>`}).join('')}</div>`;
+}
+function dispHTML(info){
+  const p=info.pedido_mensal;if(!p||!p.mes)return '';
+  const mes=nomeMes(String(p.mes).slice(0,7));
+  return `<div class="card"><h3>Disponibilidade de ${esc(mes)}</h3>
+    ${p.respondido?`<p style="margin:0"><span class="pill ok">Enviada</span> <span class="help">Obrigado! Se mudar algo, marque as datas acima e envie de novo.</span></p>`
+    :`<p class="help">Marque acima as datas de ${esc(mes)} em que <b>não</b> pode e toque em enviar. Se pode em todas, é só enviar.${p.prazo?` Prazo: ${fd(p.prazo)}.`:''}</p><button class="primary" id="dispenv">Enviar minha disponibilidade</button>`}
+    ${p.respondido?`<div class="acts" style="margin-top:8px"><button class="sm" id="dispenv">Enviar de novo</button></div>`:''}</div>`;
+}
+function ligaTrocas(token,info){
+  const volta=msg=>viewLink(token,{msg});
+  document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=async()=>{
+    const eq=(info.escalas||[]).find(e=>e.equipe_id===+b.dataset.tr);
+    const r=await db.rpc('link_troca_opcoes',{p_token:token,p_equipe:+b.dataset.tr});
+    if(r.error)return erro(r.error);
+    const ops=r.data||[];
+    modal(`<h3>Pedir troca</h3><p class="help">Sua escala: <b>${fd(eq.data)}</b> · ${esc(eq.culto)} · ${esc(eq.equipe)}.</p>
+      ${ops.length?`<p class="help">Escolha com quem trocar. O pedido vai para a pessoa, que tem 2 dias para responder. Se aceitar, a troca é feita na hora e a gestão é avisada.</p>
+      ${ops.map((o,i)=>`<div class="row"><div><b>${esc(o.nome)}</b> <span class="help">${esc(o.naipe||'')}</span><div class="help">${fd(o.data)} · ${esc(o.culto)} · ${esc(o.equipe)}${o.aviso_naipe?' · <b>voz diferente da sua</b>':''}</div></div><button class="sm primary" data-op="${i}">Pedir</button></div>`).join('')}`
+      :`<div class="note">Não há ninguém disponível para trocar com esta escala agora. As trocas só são possíveis até 2 dias antes da data, entre pessoas da mesma voz (ou ministros entre si), em até 30 dias de diferença.</div>`}
+      <div class="acts" style="margin-top:12px"><button id="x">Fechar</button></div>`);
+    $('#x').onclick=fechaModal;
+    document.querySelectorAll('#modal [data-op]').forEach(x=>x.onclick=async()=>{
+      const o=ops[+x.dataset.op];x.disabled=true;
+      const q=await db.rpc('link_troca_pedir',{p_token:token,p_equipe_origem:eq.equipe_id,p_alvo:o.pessoa_id,p_equipe_alvo:o.equipe_id});
+      if(q.error){x.disabled=false;return erro(q.error)}
+      fechaModal();volta(`Pedido enviado a ${prim(o.nome)}. Você será avisado(a) aqui quando ela responder.`)});
+  });
+  document.querySelectorAll('[data-tr-ok],[data-tr-no]').forEach(b=>b.onclick=async()=>{
+    const ok=b.hasAttribute('data-tr-ok'),id=+(b.dataset.trOk||b.dataset.trNo);
+    const r=await db.rpc('link_troca_responder',{p_token:token,p_troca:id,p_aceitar:ok});
+    if(r.error)return erro(r.error);
+    const est=r.data&&r.data.estado;
+    volta(est==='executada'?'Troca feita! Sua escala já foi atualizada.':est==='cancelada'?'A troca não pôde ser feita: '+((r.data&&r.data.motivo)||'a escala mudou')+'.':'Pedido recusado.')});
+  document.querySelectorAll('[data-tr-cancel]').forEach(b=>b.onclick=async()=>{
+    const r=await db.rpc('link_troca_cancelar',{p_token:token,p_troca:+b.dataset.trCancel});if(r.error)return erro(r.error);volta('Pedido cancelado.')});
+  const de=document.getElementById('dispenv');
+  if(de)de.onclick=async()=>{const r=await db.rpc('link_disponibilidade_enviar',{p_token:token,p_mes:String(info.pedido_mensal.mes).slice(0,10)});if(r.error)return erro(r.error);volta('Disponibilidade enviada. Obrigado!')};
 }
 
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
