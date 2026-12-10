@@ -35,11 +35,28 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);m
 .chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0}.chk input{margin-top:4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;max-width:90vw;z-index:50}
 .members{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.modal .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;z-index:40}
+.modal .box{background:var(--surface);border-radius:14px;padding:18px;width:100%;max-width:640px;margin:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .ch{font-size:12px;color:var(--muted);text-align:center;font-weight:700;text-transform:uppercase}
+.cd{background:var(--surface);border:1px solid var(--line);border-radius:8px;min-height:84px;padding:4px;display:flex;flex-direction:column;gap:3px}
+.cd.off{background:transparent;border-style:dashed;opacity:.45;min-height:40px}.cd .dn{font-size:12px;color:var(--muted);font-weight:700}
+.chip{--h:210;display:block;width:100%;text-align:left;font-size:12px;line-height:1.25;padding:4px 6px;border-radius:7px;border:1px solid hsl(var(--h) 40% 70%);background:hsl(var(--h) 70% 92%);color:hsl(var(--h) 55% 18%);font-weight:500}
+.chip:hover{background:hsl(var(--h) 70% 86%)}.chip b{display:block;font-size:13px}.chip small{display:block;opacity:.75}.chip .mus{font-weight:600}
+.chip.vaz{border-style:dashed;background:transparent;color:var(--warn);border-color:var(--warn)}
+.e0{--h:210}.e1{--h:150}.e2{--h:30}.e3{--h:280}.e4{--h:340}.e5{--h:180}.e6{--h:55}.e7{--h:250}.eX{--h:0;filter:grayscale(.6)}
+@media(prefers-color-scheme:dark){.chip{background:hsl(var(--h) 35% 20%);color:hsl(var(--h) 70% 88%);border-color:hsl(var(--h) 30% 40%)}.chip:hover{background:hsl(var(--h) 35% 26%)}.chip.vaz{background:transparent}}
+.aprow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.aprow select,.aprow input{width:100%}.aprow .arm{justify-self:start}
+.mr.sug{background:var(--warn-soft);border-radius:8px;padding-left:8px}
+.onlyprint{display:none}.wdm{display:none}
+@media(max-width:640px){.cal{grid-template-columns:1fr}.cal .ch,.cal .cd.off{display:none}.cd{min-height:0}.cd .dn{font-size:14px}.wdm{display:inline}.aprow{grid-template-columns:1fr}.chip{font-size:14px}}
+@media print{@page{size:landscape;margin:10mm}header.top,.tabs,.noprint,#toast,#modal{display:none!important}body{background:#fff;color:#000;padding:0}.onlyprint{display:block}.cal{gap:2px}.cd{min-height:70px;break-inside:avoid}.cd.off{opacity:.3}.chip{break-inside:avoid;border:1px solid #888;background:#fff!important;color:#000!important;font-size:10px}.wrap{max-width:none}}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted" style="padding-top:30px">Carregando…</p></div>
-<div id="toast"></div>
+<div id="toast"></div><div id="modal" class="modal"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
@@ -99,11 +116,410 @@ async function viewGestao(){
   if(error||!perfil){app.innerHTML=shell(`<div class="note bad">Não consegui carregar o seu perfil. ${esc(error?.message||'')}</div>`,out);sair();return}
   if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
   if(perfil.papel!=='admin'){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
-  const tab=(location.hash.match(/^#\/(pessoas|escalas|termo)/)||[])[1]||'pessoas';
-  const tabs=`<nav class="tabs">${[['pessoas','Pessoas'],['escalas','Escalas'],['termo','Termo']].map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
+  fechaModal();
+  const mt=location.hash.match(/^#\/(painel|calendario|montar|pessoas|convidados|equipes|termo)(?:\/(\d{4}-\d{2}))?/)||[];
+  const tab=mt[1]||'painel',ym=mt[2]||'';
+  const abas=[['painel','Painel'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['termo','Termo']];
+  const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
   app.innerHTML=shell(tabs+'<div id="v"><p class="muted">Carregando…</p></div>',out);sair();
-  ({pessoas:vPessoas,escalas:vEscalas,termo:vTermo})[tab]();
+  try{await carregaBase(session.user.id);
+    await ({painel:vPainel,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,termo:vTermo})[tab]()}
+  catch(e){$('#v').innerHTML=`<div class="note bad">Não foi possível carregar: ${esc(e.message||e)}</div>`}
 }
+/* ===== Funções puras (sem tela): datas, rodízio de equipes e de direção ===== */
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dt=s=>new Date(s+'T12:00:00');
+const addDias=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const dow=s=>dt(s).getDay();
+const difDias=(a,b)=>Math.round((dt(a)-dt(b))/864e5);
+const CULTO_DIA={6:'Culto Divino',0:'Programação de domingo',3:'Culto de oração'};
+const ultimoDia=ym=>{const [y,m]=ym.split('-').map(Number);return iso(new Date(y,m,0,12))};
+const somaMes=(ym,n)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1,12);return iso(d).slice(0,7)};
+/* todos os sábados, domingos e quartas de um intervalo, já com o tipo de culto */
+function slotsPadrao(ini,fim){const o=[];for(let d=ini;d<=fim;d=addDias(d,1)){const c=CULTO_DIA[dow(d)];if(c)o.push({data:d,culto:c})}return o}
+/* Rodízio das equipes: escolhe, para cada culto vazio, a equipe que está há mais tempo sem servir
+   (olhando para antes e para depois), usou menos nos últimos 60 dias e tem menos gente indisponível. */
+function sugerirEquipes(rows,hist,G,ind){
+  const usos=hist.map(h=>({d:h.data,q:h.equipe})),out={};
+  for(const r of rows){
+    if(r.eq||r.eqId)continue;
+    const mesmoDia=new Set(usos.filter(u=>u.d===r.data).map(u=>u.q));
+    let best=null;
+    for(const g of G){
+      if(mesmoDia.has(g.nome))continue;
+      const dist=usos.filter(u=>u.q===g.nome).map(u=>Math.abs(difDias(r.data,u.d)));
+      const dias=dist.length?Math.min(...dist):9999,rec=dist.filter(x=>x<=60).length;
+      const gente=[...(g.min?[g.min]:[]),...g.mem],indis=gente.filter(id=>ind[r.data]&&ind[r.data].has(id)).length;
+      const score=Math.min(dias,9999)-5*rec-100000*indis;
+      if(!best||score>best.score)best={g,score};
+    }
+    if(best){out[r.k]=best.g.nome;usos.push({d:r.data,q:best.g.nome})}
+  }
+  return out;
+}
+/* Rodízio da direção de música: um nome por "bloco" (sábado + domingo + quarta seguinte), rodando na ordem da lista. */
+const ancora=d=>addDias(d,-((dow(d)+1)%7));
+function sugerirDirecao(rows,nomes){
+  // rows: [{k,data,culto,dir}] ; blocos já com nome são mantidos
+  const n=nomes.length,out={};if(!n)return out;
+  const conhecido={};
+  for(const r of rows){const i=nomes.indexOf(r.dir);if(r.dir&&i>=0)conhecido[ancora(r.data)]=i}
+  const ks=Object.keys(conhecido).sort();
+  for(const r of rows){
+    if(r.dir)continue;
+    const a=ancora(r.data);let i;
+    if(a in conhecido)i=conhecido[a];
+    else if(ks.length){
+      let k=ks[0];for(const x of ks){if(Math.abs(difDias(a,x))<Math.abs(difDias(a,k))||(Math.abs(difDias(a,x))===Math.abs(difDias(a,k))&&x<k))k=x}
+      i=(((conhecido[k]+Math.round(difDias(a,k)/7))%n)+n)%n;
+    }else{const p=rows.map(x=>ancora(x.data)).sort()[0];i=(((Math.round(difDias(a,p)/7))%n)+n)%n}
+    conhecido[a]=i;ks.push(a);ks.sort();out[r.k]=nomes[i];
+  }
+  return out;
+}
+
+/* ============ ÁREA DA GESTÃO (v0.2) ============ */
+const S={};
+const ESTADO_AP={a_confirmar:['A confirmar','warn'],aguardando:['Aguardando resposta','warn'],confirmado:['Confirmado','ok'],recusou:['Recusou','bad'],cancelado:['Cancelado','']};
+const TIPO_CV={solista:'Solista',grupo_igreja:'Grupo da igreja',grupo_externo:'Grupo de outra igreja'};
+const CULTOS=['Culto Divino','Culto de oração','Programação de domingo','Evento especial'];
+const CULTO_CURTO={'Culto Divino':'Culto Divino','Culto de oração':'Oração','Programação de domingo':'Domingo','Evento especial':'Especial'};
+const nomeP=id=>(S.pessoas.find(x=>x.id===id)||{}).nome||'?';
+const prim=n=>String(n||'').split(' ')[0];
+const corEq=n=>{const m=String(n||'').match(/Equipe ([A-H])$/);return m?'e'+(m[1].charCodeAt(0)-65):'eX'};
+const fmtFone=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>=12?`(${d.slice(2,4)}) ${d.slice(4,-4)}-${d.slice(-4)}`:v||''};
+const opt=(v,t,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(t)}</option>`;
+const fdl=s=>{const d=dt(s);return `${WD[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`};
+const nomeMes=ym=>{const [y,m]=ym.split('-');return ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+m-1]+' de '+y};
+
+async function carregaBase(uid){
+  S.uid=uid;
+  const [p,g,gm,cv,cf]=await Promise.all([
+    db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone,link_token').eq('ativo',true).order('nome'),
+    db.from('grupos').select('nome,ministro_id').order('nome'),db.from('grupo_membros').select('grupo,pessoa_id'),
+    db.from('convidados').select('*').order('nome'),
+    db.from('config').select('chave,valor').in('chave',['direcao_nomes','envio_links'])]);
+  if(p.error)throw p.error;
+  S.pessoas=p.data;
+  S.G=(g.error||gm.error)?[]:(g.data||[]).map(x=>({nome:x.nome,min:x.ministro_id,mem:(gm.data||[]).filter(y=>y.grupo===x.nome).map(y=>y.pessoa_id)}));
+  S.temCv=!cv.error;S.cv=cv.error?[]:cv.data;
+  const c={};(cf.data||[]).forEach(x=>c[x.chave]=x.valor);
+  S.dirNomes=Array.isArray(c.direcao_nomes)&&c.direcao_nomes.length?c.direcao_nomes:['Angélica','Valdemar','Keila'];
+  S.envio=!!(c.envio_links&&c.envio_links.liberado);
+}
+/* dados de um intervalo de datas */
+async function carregaPeriodo(ini,fim){
+  const [e,cd,ap,ind]=await Promise.all([
+    db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',ini).lte('data',fim).order('data').order('id'),
+    db.from('cultos_dia').select('*').gte('data',ini).lte('data',fim),
+    S.temCv?db.from('apresentacoes').select('*').gte('data',ini).lte('data',fim).order('id'):Promise.resolve({data:[]}),
+    db.from('indisponibilidades').select('pessoa_id,data').gte('data',ini).lte('data',fim)]);
+  for(const r of [e,cd,ap,ind])if(r.error&&!(r===ap&&!S.temCv))throw r.error;
+  const cultos={},get=(d,c)=>cultos[d+'|'+c]||(cultos[d+'|'+c]={k:d+'|'+c,data:d,culto:c,eq:[],dir:'',aps:[]});
+  slotsPadrao(ini,fim).forEach(s=>get(s.data,s.culto));
+  (e.data||[]).forEach(x=>get(x.data,x.culto).eq.push(x));
+  (cd.data||[]).forEach(x=>{get(x.data,x.culto).dir=x.direcao||''});
+  (ap.data||[]).forEach(x=>get(x.data,x.culto).aps.push(x));
+  const indMap={};(ind.data||[]).forEach(x=>{(indMap[x.data]||(indMap[x.data]=new Set())).add(x.pessoa_id)});
+  return {cultos:Object.values(cultos).sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:(a.culto<b.culto?-1:1)),indMap};
+}
+const nomeAp=a=>a.convidado_id?((S.cv.find(c=>c.id===a.convidado_id)||{}).nome||'?'):(a.descricao||'?');
+const apDot=e=>({confirmado:'🟢',a_confirmar:'🟡',aguardando:'🟡',recusou:'🔴',cancelado:'⚪'}[e]||'');
+
+/* ---------- janela de edição de um culto ---------- */
+function fechaModal(){const m=$('#modal');if(m)m.innerHTML=''}
+function modal(html){$('#modal').innerHTML=`<div class="ov"><div class="box">${html}</div></div>`;$('#modal .ov').onmousedown=e=>{if(e.target.classList.contains('ov'))fechaModal()}}
+async function abrirEditor(data,culto,depois){
+  if(!data){
+    modal(`<h3>Escalar em outra data</h3><p class="help">Use para eventos especiais ou datas fora de sábado, domingo e quarta.</p>
+      <label class="f">Data<input type="date" id="nd"></label><label class="f">Culto<select id="nc">${CULTOS.map(x=>opt(x,x)).join('')}</select></label>
+      <div class="acts"><button class="primary" id="go">Continuar</button><button id="x">Cancelar</button></div>`);
+    $('#nd').onchange=()=>{const c=CULTO_DIA[dow($('#nd').value)];$('#nc').value=c||'Evento especial'};
+    $('#x').onclick=fechaModal;$('#go').onclick=()=>{const d=$('#nd').value;if(!d)return toast('Escolha a data.');abrirEditor(d,$('#nc').value,depois)};return}
+  const P=await carregaPeriodo(data,data);
+  const C=P.cultos.find(x=>x.data===data&&x.culto===culto)||{eq:[],dir:'',aps:[]};
+  const eq=C.eq[0]||null,outras=C.eq.slice(1);
+  const nome0=eq?eq.equipe:'',noG=S.G.some(g=>g.nome===nome0);
+  const memAtual=new Set(eq?eq.equipe_membros.map(m=>m.pessoa_id):[]);
+  const bloqueados=P.indMap[data]||new Set();
+  const apRow=a=>`<div class="aprow" data-id="${a.id||''}" data-est0="${a.estado||'a_confirmar'}">
+    <select class="ac">${opt('','— texto livre / sem cadastro —',a.convidado_id||'')}${S.cv.filter(c=>c.ativo||c.id===a.convidado_id).map(c=>opt(c.id,c.nome+' · '+TIPO_CV[c.tipo],a.convidado_id||'')).join('')}</select>
+    <input class="ad" placeholder="Nome ou descrição (se não estiver no cadastro)" value="${esc(a.descricao||'')}" maxlength="80">
+    <select class="ae">${Object.entries(ESTADO_AP).map(([k,v])=>opt(k,v[0],a.estado||'a_confirmar')).join('')}</select>
+    <button class="sm danger arm" type="button">Tirar</button></div>`;
+  modal(`<h3>${fd(data)} · ${esc(culto)}</h3>
+    ${outras.length?`<div class="note warn">Este culto tem mais de uma equipe (${esc(outras.map(x=>x.equipe).join(', '))}). Aqui você edita só a primeira.</div>`:''}
+    <div class="grid2">
+      <label class="f">Equipe${S.G.length?`<select id="eq">${opt('','Sem equipe',noG?nome0:(nome0?'__outra':''))}${S.G.map(g=>opt(g.nome,g.nome,noG?nome0:'')).join('')}${opt('__outra','Outra equipe (evento especial)…',noG?'':(nome0?'__outra':''))}</select><input id="eqo" placeholder="Nome da equipe" maxlength="30" value="${noG?'':esc(nome0)}" ${noG||!nome0?'hidden':''}>`:`<input id="eq" value="${esc(nome0)}" maxlength="30" placeholder="Equipe A">`}</label>
+      <label class="f">Ministro(a)<select id="mi">${opt('','—',eq?eq.ministro_id||'':'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,eq?eq.ministro_id||'':'')).join('')}</select></label>
+      <label class="f">Direção de música<select id="di">${opt('','—',C.dir)}${S.dirNomes.map(n=>opt(n,n,C.dir)).join('')}${C.dir&&!S.dirNomes.includes(C.dir)?opt(C.dir,C.dir,C.dir):''}</select></label></div>
+    <div id="av"></div>
+    <details id="aj"><summary class="help" style="cursor:pointer">Integrantes (<span id="nint">0</span>) — ajuste só para exceções</summary>
+      <div class="members" style="margin-top:6px">${S.pessoas.map(x=>`<label class="chk"><input type="checkbox" class="im" value="${x.id}" ${memAtual.has(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
+    ${S.temCv?`<h3 style="margin-top:14px">Mensagem musical (cantores e grupos)</h3><div id="aps">${C.aps.map(apRow).join('')}</div>
+      <div class="acts" style="margin-top:6px"><button class="sm" id="apadd" type="button">+ Adicionar cantor ou grupo</button></div>`:`<div class="note warn">Cantores e grupos ainda não estão ativados no banco (falta rodar a migração 004).</div>`}
+    <div class="acts" style="margin-top:14px"><button class="primary" id="sv">Salvar</button><button id="x">Fechar</button>${eq?`<button class="danger" id="del" style="margin-left:auto">Excluir escala</button>`:''}</div>
+    ${eq?`<details style="margin-top:12px"><summary class="help" style="cursor:pointer">Avisar a equipe pelo WhatsApp</summary><div id="wa" style="margin-top:6px"></div></details>`:''}`);
+  const ids=()=>[...document.querySelectorAll('#modal .im:checked')].map(i=>+i.value);
+  const nomeEq=()=>S.G.length?($('#eq').value==='__outra'?$('#eqo').value.trim():$('#eq').value):$('#eq').value.trim();
+  function aviso(){
+    $('#nint').textContent=ids().length;
+    const q=[...ids(),...($('#mi').value?[+$('#mi').value]:[])].filter(i=>bloqueados.has(i));
+    $('#av').innerHTML=q.length?`<div class="note warn">Atenção: ${[...new Set(q)].map(nomeP).join(', ')} marcou${q.length>1?'ram':''} que não pode nesta data.</div>`:'';
+    if(eq){const c=nomeEq();$('#wa').innerHTML=waEquipe(data,culto,c,$('#mi').value?+$('#mi').value:null,ids())}}
+  document.querySelectorAll('#modal .im').forEach(i=>i.onchange=aviso);$('#mi').onchange=aviso;
+  if(S.G.length)$('#eq').onchange=()=>{const v=$('#eq').value;$('#eqo').hidden=v!=='__outra';const g=S.G.find(x=>x.nome===v);
+    if(g){document.querySelectorAll('#modal .im').forEach(i=>i.checked=g.mem.includes(+i.value));$('#mi').value=g.min?String(g.min):''}
+    if(v==='__outra')$('#aj').open=true;aviso()};
+  aviso();$('#x').onclick=fechaModal;
+  const bindAp=()=>{document.querySelectorAll('#modal .arm').forEach(b=>b.onclick=()=>b.closest('.aprow').remove())};bindAp();
+  if(S.temCv)$('#apadd').onclick=()=>{$('#aps').insertAdjacentHTML('beforeend',apRow({}));bindAp()};
+  if(eq)$('#del').onclick=async()=>{if(!confirm('Excluir esta escala? (A direção e a mensagem musical do dia são mantidas.)'))return;
+    const {error}=await db.from('equipes').delete().eq('id',eq.id);if(error)return erro(error);fechaModal();toast('Escala excluída.');depois&&depois()};
+  $('#sv').onclick=async()=>{
+    $('#sv').disabled=true;
+    try{
+      const q=nomeEq(),mi=$('#mi').value?+$('#mi').value:null,sel=ids();
+      if(q){
+        let id=eq&&eq.id;
+        if(id){const r=await db.from('equipes').update({equipe:q,ministro_id:mi}).eq('id',id);if(r.error)throw r.error}
+        else{const r=await db.from('equipes').insert({data,culto,equipe:q,ministro_id:mi,especial:culto==='Evento especial'}).select('id').single();if(r.error)throw r.error;id=r.data.id}
+        const rem=[...memAtual].filter(i=>!sel.includes(i)),add=sel.filter(i=>!memAtual.has(i));
+        if(rem.length){const r=await db.from('equipe_membros').delete().eq('equipe_id',id).in('pessoa_id',rem);if(r.error)throw r.error}
+        if(add.length){const r=await db.from('equipe_membros').insert(add.map(p=>({equipe_id:id,pessoa_id:p})));if(r.error)throw r.error}
+      }else if(eq){toast('Para tirar a equipe, use "Excluir escala".');$('#sv').disabled=false;return}
+      const di=$('#di').value;
+      if(di||C.dir){const r=await db.from('cultos_dia').upsert({data,culto,direcao:di||null});if(r.error)throw r.error}
+      if(S.temCv){
+        const linhas=[...document.querySelectorAll('#modal .aprow')],vivos=new Set();
+        for(const l of linhas){
+          const cvid=l.querySelector('.ac').value,desc=l.querySelector('.ad').value.trim(),est=l.querySelector('.ae').value,id=l.dataset.id;
+          if(!cvid&&!desc)continue;
+          const reg={data,culto,convidado_id:cvid?+cvid:null,descricao:desc||null,estado:est};
+          if(est!==l.dataset.est0&&(est==='confirmado'||est==='recusou')){reg.resposta_em=new Date().toISOString();reg.resposta_por=S.uid}
+          if(id){vivos.add(+id);const r=await db.from('apresentacoes').update(reg).eq('id',+id);if(r.error)throw r.error}
+          else{const r=await db.from('apresentacoes').insert(reg);if(r.error)throw r.error}
+        }
+        const tirar=C.aps.filter(a=>!vivos.has(a.id)).map(a=>a.id);
+        if(tirar.length){const r=await db.from('apresentacoes').delete().in('id',tirar);if(r.error)throw r.error}
+      }
+      fechaModal();toast('Salvo.');depois&&depois();
+    }catch(e){$('#sv').disabled=false;e.code==='23505'?toast('Já existe essa equipe neste culto.'):erro(e)}
+  };
+}
+function waEquipe(data,culto,eqNome,miId,ids){
+  const todos=[...new Set([...(miId?[miId]:[]),...ids])].map(i=>S.pessoas.find(x=>x.id===i)).filter(Boolean);
+  if(!todos.length)return '<span class="help">Sem integrantes.</span>';
+  const aviso=S.envio?'':`<div class="note">O envio do link pessoal por WhatsApp está desligado até a revisão do termo (aba Termo). As mensagens abaixo vão sem o link.</div>`;
+  return aviso+todos.map(p=>{
+    const txt=`Paz, ${prim(p.nome)}! Você está escalado(a) em ${fdl(data)} (${culto})${eqNome?' na '+eqNome:''}${p.id===miId?', como ministro(a)':''}.${S.envio&&p.link_token?` Confirme pelo seu link: ${base}#/p/${p.link_token}`:' Por favor, confirme sua presença.'}`;
+    const w=zap(p.whatsapp||p.telefone,txt);
+    return `<div class="row"><span>${esc(p.nome)}</span>${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem WhatsApp</span>'}</div>`}).join('');
+}
+function zapConvidado(a,c){
+  if(!c||!c.contato)return null;
+  const d=a.data;
+  return zap(c.contato,`Paz${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga. Gostaríamos de confirmar a participação de ${c.nome} na mensagem musical de ${fdl(d)} (${a.culto}). Podem confirmar, por favor?`);
+}
+
+/* ---------- Calendário ---------- */
+function chipHTML(c){
+  if(!c.eq.length&&!c.aps.length&&!c.dir){return `<button class="chip vaz" data-k="${esc(c.k)}">+ escalar<small>${esc(CULTO_CURTO[c.culto]||c.culto)}</small></button>`}
+  const e=c.eq[0];
+  const cor=e?corEq(e.equipe):'eX';
+  const mus=c.aps.filter(a=>a.estado!=='cancelado').map(a=>`<div class="mus">♪ ${esc(nomeAp(a))} ${apDot(a.estado)}</div>`).join('');
+  return `<button class="chip ${cor}" data-k="${esc(c.k)}"><b>${e?esc(e.equipe):'Sem equipe'}</b><small>${esc(CULTO_CURTO[c.culto]||c.culto)}</small>
+    ${e&&e.ministro_id?`<div>🎤 ${esc(prim(nomeP(e.ministro_id)))}</div>`:''}${c.dir?`<div>Dir.: ${esc(c.dir)}</div>`:''}${mus}</button>`;
+}
+function calHTML(ym,P){
+  const ini=ym+'-01',fim=ultimoDia(ym),off=dow(ini),por={};
+  P.cultos.forEach(c=>(por[c.data]||(por[c.data]=[])).push(c));
+  let h=`<div class="cal">${['dom','seg','ter','qua','qui','sex','sáb'].map(x=>`<div class="ch">${x}</div>`).join('')}`;
+  for(let i=0;i<off;i++)h+='<div class="cd off"></div>';
+  for(let d=ini;d<=fim;d=addDias(d,1)){
+    const cs=por[d]||[];
+    h+=`<div class="cd ${cs.length?'':'off'}"><div class="dn">${+d.slice(8)}<span class="wdm"> · ${WD[dow(d)]}</span></div>${cs.map(chipHTML).join('')}</div>`}
+  return h+'</div>';
+}
+function textoMes(ym,P){
+  const ls=P.cultos.filter(c=>c.eq.length||c.aps.length||c.dir).map(c=>{const e=c.eq[0],p=[];
+    p.push(`${fdl(c.data)} · ${CULTO_CURTO[c.culto]||c.culto}`);
+    if(e)p.push(`${e.equipe}${e.ministro_id?' (ministro(a): '+prim(nomeP(e.ministro_id))+')':''}`);
+    if(c.dir)p.push('Direção: '+c.dir);
+    const m=c.aps.filter(a=>a.estado!=='cancelado').map(nomeAp);if(m.length)p.push('Mensagem musical: '+m.join(', '));
+    return p.join(' · ')});
+  return `*Escala do Ministério da Música — ${nomeMes(ym)}*\n\n`+ls.join('\n');
+}
+async function mesPadrao(ult){
+  const r=await db.from('equipes').select('data').gte('data',hoje()).order('data',{ascending:!ult}).limit(1);
+  return (r.data&&r.data[0]&&r.data[0].data.slice(0,7))||hoje().slice(0,7);
+}
+async function vCalendario(ym){
+  ym=ym||await mesPadrao(false);
+  const P=await carregaPeriodo(ym+'-01',ultimoDia(ym));
+  const nav=(n)=>`#/calendario/${somaMes(ym,n)}`;
+  $('#v').innerHTML=`<div class="acts noprint" style="justify-content:space-between;margin-bottom:10px"><div class="acts"><a class="btn sm" href="${nav(-1)}">◀</a><b style="font-size:18px;align-self:center">${esc(nomeMes(ym))}</b><a class="btn sm" href="${nav(1)}">▶</a></div>
+    <div class="acts"><button class="sm" id="out">+ Outra data</button><button class="sm" id="cp">Copiar texto p/ WhatsApp</button><button class="sm" id="pr">Imprimir / PDF</button></div></div>
+    <p class="help noprint">Clique em um culto para editar equipe, ministro, integrantes, direção e mensagem musical. Cores: uma por equipe.</p>
+    <h2 class="onlyprint">Escala do Ministério da Música — ${esc(nomeMes(ym))}</h2>${calHTML(ym,P)}
+    <p class="help noprint" style="margin-top:8px">🟢 confirmado · 🟡 a confirmar/aguardando · 🔴 recusou</p>`;
+  const rec=()=>vCalendario(ym);
+  document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const [d,c]=b.dataset.k.split('|');abrirEditor(d,c,rec)});
+  $('#out').onclick=()=>abrirEditor('','',rec);
+  $('#pr').onclick=()=>window.print();
+  $('#cp').onclick=async()=>{const t=textoMes(ym,P);try{await navigator.clipboard.writeText(t);toast('Texto copiado. Cole no WhatsApp.')}catch{prompt('Copie o texto:',t)}};
+  if(S.abrir&&S.abrir.slice(0,7)===ym){const [d,c]=S.abrir.split('|');S.abrir=null;abrirEditor(d,c,rec)}
+}
+
+/* ---------- Montar mês ---------- */
+async function vMontar(ym){
+  if(!ym){const u=await mesPadrao(true);ym=somaMes(u,1);if(ym<hoje().slice(0,7))ym=hoje().slice(0,7)}
+  if(!S.G.length)return $('#v').innerHTML='<div class="note bad">As equipes fixas (A–H) ainda não existem no banco. Rode a migração 003.</div>';
+  const ini=ym+'-01',fim=ultimoDia(ym);
+  const [P,H]=await Promise.all([carregaPeriodo(ini,fim),db.from('equipes').select('data,equipe').gte('data',addDias(ini,-90)).lte('data',addDias(fim,60))]);
+  // histórico = tudo que já está escalado ao redor do mês (inclui o próprio mês)
+  const hist=(H.data||[]);
+  const rows=P.cultos.filter(c=>CULTO_DIA[dow(c.data)]||c.eq.length).map(c=>({k:c.k,data:c.data,culto:c.culto,eqId:c.eq[0]?c.eq[0].id:null,eqNome:c.eq[0]?c.eq[0].equipe:'',eq:'',dir:c.dir,dir0:c.dir,aps:c.aps,sug:false,sugD:false}));
+  const dirCtx=await db.from('cultos_dia').select('data,culto,direcao').gte('data',addDias(ini,-60)).lte('data',addDias(fim,30));
+  const dirRows=()=>[...(dirCtx.data||[]).filter(x=>x.data<ini||x.data>fim).map(x=>({k:'ctx'+x.data+x.culto,data:x.data,dir:x.direcao||''})),...rows.map(r=>({k:r.k,data:r.data,dir:r.dir}))];
+  const aviso=r=>{const q=r.eq||r.eqNome;const g=S.G.find(x=>x.nome===q);if(!g)return '';const b=P.indMap[r.data]||new Set();const n=[...(g.min?[g.min]:[]),...g.mem].filter(i=>b.has(i)).length;return n?`<span class="pill warn">⚠ ${n} indisp.</span>`:''};
+  function desenha(){
+    const faltam=rows.filter(r=>!r.eqId&&!r.eq).length;
+    $('#v').innerHTML=`<div class="acts noprint" style="justify-content:space-between;margin-bottom:10px"><div class="acts"><a class="btn sm" href="#/montar/${somaMes(ym,-1)}">◀</a><b style="font-size:18px;align-self:center">${esc(nomeMes(ym))}</b><a class="btn sm" href="#/montar/${somaMes(ym,1)}">▶</a></div>
+      <div class="acts"><button id="su">Sugerir rodízio nas vazias</button><button class="primary" id="sv">Salvar mês</button></div></div>
+      <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).</div>
+      <div class="card" style="padding:6px 16px">${rows.map((r,i)=>`<div class="row mr ${r.sug||r.sugD?'sug':''}"><div style="min-width:150px"><b>${fdl(r.data)}</b><div class="help">${esc(CULTO_CURTO[r.culto]||r.culto)}</div></div>
+        <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}</select>`}
+        <select data-i="${i}" class="sd"><option value="">Direção…</option>${S.dirNomes.map(n=>opt(n,n,r.dir)).join('')}</select>${aviso(r)}
+        ${r.aps.length?`<span class="help">♪ ${esc(r.aps.map(nomeAp).join(', '))}</span>`:''}</div></div>`).join('')}</div>
+      <p class="help">${faltam?`${faltam} culto${faltam>1?'s':''} ainda sem equipe.`:'Todos os cultos do mês têm equipe.'}</p>`;
+    document.querySelectorAll('.se').forEach(s=>s.onchange=()=>{const r=rows[+s.dataset.i];r.eq=s.value;r.sug=false;desenha()});
+    document.querySelectorAll('.sd').forEach(s=>s.onchange=()=>{const r=rows[+s.dataset.i];r.dir=s.value;r.sugD=false;desenha()});
+    $('#su').onclick=()=>{
+      const histTodos=[...hist];
+      const e=sugerirEquipes(rows.map(r=>({k:r.k,data:r.data,eq:r.eq,eqId:r.eqId})),[...histTodos,...rows.filter(r=>r.eq).map(r=>({data:r.data,equipe:r.eq}))],S.G,P.indMap);
+      rows.forEach(r=>{if(e[r.k]){r.eq=e[r.k];r.sug=true}});
+      const d=sugerirDirecao(dirRows(),S.dirNomes);
+      rows.forEach(r=>{if(!r.dir&&d[r.k]){r.dir=d[r.k];r.sugD=true}});
+      desenha();toast('Sugestão feita. Confira e clique em Salvar mês.')};
+    $('#sv').onclick=salvar;
+  }
+  async function salvar(){
+    const novas=rows.filter(r=>!r.eqId&&r.eq),dirs=rows.filter(r=>r.dir!==r.dir0);
+    if(!novas.length&&!dirs.length)return toast('Nada novo para salvar.');
+    if(!confirm(`Salvar ${novas.length} escala${novas.length===1?'':'s'} nova${novas.length===1?'':'s'} e ${dirs.length} direção(ões)?`))return;
+    $('#sv').disabled=true;
+    try{
+      if(novas.length){
+        const r=await db.from('equipes').insert(novas.map(n=>{const g=S.G.find(x=>x.nome===n.eq);return {data:n.data,culto:n.culto,equipe:n.eq,ministro_id:g&&g.min||null,especial:n.culto==='Evento especial'}})).select('id,equipe,data,culto');
+        if(r.error)throw r.error;
+        const ms=[];r.data.forEach(e=>{const g=S.G.find(x=>x.nome===e.equipe);(g?g.mem:[]).forEach(p=>ms.push({equipe_id:e.id,pessoa_id:p}))});
+        if(ms.length){const m=await db.from('equipe_membros').insert(ms);if(m.error)throw m.error}
+      }
+      if(dirs.length){const r=await db.from('cultos_dia').upsert(dirs.map(x=>({data:x.data,culto:x.culto,direcao:x.dir||null})));if(r.error)throw r.error}
+      toast('Mês salvo.');location.hash='#/calendario/'+ym;
+    }catch(e){$('#sv').disabled=false;e.code==='23505'?toast('Alguma dessas escalas já existe. Atualize a página e confira.'):erro(e)}
+  }
+  desenha();
+}
+
+/* ---------- Painel ---------- */
+async function vPainel(){
+  await db.rpc('trocas_expirar');
+  const h=hoje(),f60=addDias(h,60),ym2=somaMes(h.slice(0,7),1);
+  const [P,tr,ac,tm,ds,ap]=await Promise.all([carregaPeriodo(h,f60),
+    db.from('trocas').select('*').or('estado.eq.pendente,and(visto_em.is.null,estado.neq.pendente)').order('criado_em',{ascending:false}).limit(40),
+    db.from('aceites').select('pessoa_id,versao'),db.from('termos').select('versao').order('versao',{ascending:false}).limit(1),
+    db.rpc('disponibilidade_status',{p_mes:ym2+'-01'}),
+    S.temCv?db.from('apresentacoes').select('*').gte('data',h).in('estado',['a_confirmar','aguardando']).order('data'):Promise.resolve({data:[]})]);
+  const vmax=tm.data&&tm.data[0]&&tm.data[0].versao,aceitaram=new Set((ac.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
+  const semAceite=S.pessoas.filter(p=>!aceitaram.has(p.id));
+  const semEq=P.cultos.filter(c=>!c.eq.length&&CULTO_DIA[dow(c.data)]),semDir=P.cultos.filter(c=>!c.dir&&(c.eq.length||CULTO_DIA[dow(c.data)]));
+  const recusas=[],pend=[];
+  P.cultos.forEach(c=>c.eq.forEach(e=>e.equipe_membros.forEach(m=>{if(m.confirmacao==='recusou')recusas.push({c,e,p:m.pessoa_id});else if(m.confirmacao==='pendente'&&c.data<=addDias(h,14))pend.push({c,e,p:m.pessoa_id})})));
+  const semResp=(ds.data||[]).filter(x=>!x.respondeu_em);
+  const lemb=(ap.data||[]).map(a=>{const dias=difDias(a.data,h),ant=difDias(a.data,a.entrada_em||h);
+    let tipo=null;
+    if(!a.lembrete_enviado_em&&(dias<=10||ant<45))tipo='lembrar';
+    else if(a.lembrete_enviado_em&&a.estado==='aguardando'&&(Date.now()-new Date(a.lembrete_enviado_em))/864e5>2)tipo='sem_resposta';
+    return {a,dias,tipo}}).filter(x=>x.tipo);
+  const abre=(d,c)=>`data-go="${d}|${c}"`;
+  const prox=P.cultos.filter(c=>c.eq.length||c.aps.length).slice(0,4);
+  const card=(t,n,corpo,vazio)=>`<div class="card"><h3>${t} ${n?`<span class="pill ${n?'warn':'ok'}">${n}</span>`:'<span class="pill ok">ok</span>'}</h3>${n?corpo:`<p class="muted" style="margin:0">${vazio}</p>`}</div>`;
+  $('#v').innerHTML=`<h2>O que precisa de atenção</h2>
+    <div class="card"><h3>Próximos cultos</h3>${prox.map(c=>`<div class="row"><div><b>${fdl(c.data)}</b> · ${esc(CULTO_CURTO[c.culto]||c.culto)} · ${c.eq[0]?esc(c.eq[0].equipe):'sem equipe'}${c.dir?` · Dir.: ${esc(c.dir)}`:''}<div class="help">${c.eq[0]&&c.eq[0].ministro_id?'Ministro(a): '+esc(nomeP(c.eq[0].ministro_id)):''}${c.aps.length?' · ♪ '+esc(c.aps.map(nomeAp).join(', ')):''}</div></div><button class="sm" ${abre(c.data,c.culto)}>Abrir</button></div>`).join('')||'<p class="muted">Nada escalado nos próximos 60 dias.</p>'}</div>
+    ${card('Cultos sem equipe (próximos 60 dias)',semEq.length,semEq.map(c=>`<div class="row"><span>${fdl(c.data)} · ${esc(CULTO_CURTO[c.culto])}</span><button class="sm" ${abre(c.data,c.culto)}>Escalar</button></div>`).join(''),'Todos os cultos dos próximos 60 dias têm equipe.')}
+    ${card('Sem direção de música',semDir.length,`<p class="help">${semDir.slice(0,12).map(c=>fdl(c.data)).join(', ')}${semDir.length>12?'…':''}</p><a class="btn sm" href="#/montar" style="text-decoration:none">Montar o mês</a>`,'Todos os cultos escalados têm direção.')}
+    ${card('Recusas de integrantes',recusas.length,recusas.map(x=>`<div class="row"><span><b>${esc(nomeP(x.p))}</b> não pode · ${fdl(x.c.data)} · ${esc(x.e.equipe)}</span><button class="sm" ${abre(x.c.data,x.c.culto)}>Resolver</button></div>`).join(''),'Ninguém recusou.')}
+    ${card('Sem confirmar (próximos 14 dias)',pend.length,`<p class="help">${pend.slice(0,30).map(x=>esc(prim(nomeP(x.p)))+' ('+fdl(x.c.data)+')').join(', ')}${pend.length>30?'…':''}</p>`,'Todos confirmaram os próximos 14 dias.')}
+    ${S.temCv?card('Cantores e grupos: o que fazer',lemb.length,lemb.map(({a,dias,tipo})=>{const c=S.cv.find(x=>x.id===a.convidado_id),w=zapConvidado(a,c);return `<div class="row"><div><b>${esc(nomeAp(a))}</b> · ${fdl(a.data)} <span class="pill ${tipo==='lembrar'?'warn':'bad'}">${tipo==='lembrar'?`mandar lembrete (faltam ${dias} dias)`:'sem resposta há mais de 2 dias'}</span></div>
+      <div class="acts">${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem contato</span>'}<button class="sm" data-lemb="${a.id}">Marquei como enviado</button><button class="sm" data-go="${a.data}|${esc(a.culto)}">Abrir</button></div></div>`}).join(''),'Nenhum lembrete pendente.'):''}
+    ${card('Trocas',tr.data?tr.data.length:0,(tr.data||[]).map(t=>`<div class="row"><div><b>${esc(nomeP(t.solicitante_id))}</b> ⇄ <b>${esc(nomeP(t.alvo_id))}</b> <span class="pill ${t.estado==='executada'?'ok':t.estado==='pendente'?'warn':''}">${t.estado==='pendente'?'aguardando resposta (até '+fd(t.prazo)+')':t.estado}</span><div class="help">${esc(t.tipo)}${t.motivo?' · '+esc(t.motivo):''}</div></div>
+      <div class="acts">${t.estado==='executada'?`<button class="sm danger" data-undo="${t.id}">Desfazer</button>`:''}${t.estado!=='pendente'?`<button class="sm" data-vis="1">Entendi</button>`:''}</div></div>`).join(''),'Nenhuma troca para acompanhar.')}
+    ${card('Disponibilidade de '+nomeMes(ym2),semResp.length,`<p class="help">Ainda não responderam: ${esc(semResp.map(x=>prim(x.nome)).join(', '))}</p>`,'Todos responderam (ou ainda não há dados).')}
+    ${card('Aceite do termo pendente',semAceite.length,`<p class="help">${esc(semAceite.map(p=>prim(p.nome)).join(', '))}</p>`,'Todos aceitaram o termo.')}`;
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const [d,c]=b.dataset.go.split('|');S.abrir=d+'|'+c;location.hash='#/calendario/'+d.slice(0,7)});
+  document.querySelectorAll('[data-lemb]').forEach(b=>b.onclick=async()=>{const r=await db.from('apresentacoes').update({estado:'aguardando',lembrete_enviado_em:new Date().toISOString(),lembrete_enviado_por:S.uid}).eq('id',+b.dataset.lemb);if(r.error)return erro(r.error);toast('Registrado.');vPainel()});
+  document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{if(!confirm('Desfazer esta troca? As duas pessoas voltam às escalas originais.'))return;const r=await db.rpc('troca_desfazer',{p_troca:+b.dataset.undo});if(r.error)return erro(r.error);toast('Troca desfeita.');vPainel()});
+  document.querySelectorAll('[data-vis]').forEach(b=>b.onclick=async()=>{const r=await db.rpc('trocas_marcar_vistas');if(r.error)return erro(r.error);vPainel()});
+}
+
+/* ---------- Convidados (cantores e grupos) ---------- */
+function editorConvidado(c,depois){
+  c=c||{tipo:'solista',ativo:true};
+  modal(`<h3>${c.id?'Editar':'Novo'} cantor ou grupo</h3>
+    <label class="f">Nome<input id="cn" maxlength="80" value="${esc(c.nome||'')}"></label>
+    <div class="grid2"><label class="f">Tipo<select id="ct">${Object.entries(TIPO_CV).map(([k,v])=>opt(k,v,c.tipo)).join('')}</select></label>
+    <label class="f">Responsável (grupos)<input id="cr" maxlength="60" value="${esc(c.responsavel||'')}"></label>
+    <label class="f">WhatsApp (com DDD)<input id="cc" inputmode="tel" maxlength="40" value="${esc(c.contato||'')}"></label>
+    <label class="f">Igreja de origem<input id="ci" maxlength="60" value="${esc(c.igreja||'')}"></label></div>
+    <label class="f">Observações<input id="co" maxlength="200" value="${esc(c.obs||'')}"></label>
+    <p class="help">Contatos de terceiros: use só para combinar a participação no culto e confirme com a pessoa que podemos guardar o número.</p>
+    <div class="acts"><button class="primary" id="s">Salvar</button><button id="x">Cancelar</button>${c.id?`<button class="${c.ativo?'danger':''}" id="a" style="margin-left:auto">${c.ativo?'Arquivar':'Reativar'}</button>`:''}</div>`);
+  $('#x').onclick=fechaModal;
+  $('#s').onclick=async()=>{const nome=$('#cn').value.trim();if(!nome)return toast('Digite o nome.');
+    const reg={nome,tipo:$('#ct').value,responsavel:$('#cr').value.trim()||null,contato:$('#cc').value.trim()||null,igreja:$('#ci').value.trim()||null,obs:$('#co').value.trim()||null};
+    const r=c.id?await db.from('convidados').update(reg).eq('id',c.id):await db.from('convidados').insert(reg);
+    if(r.error)return r.error.code==='23505'?toast('Já existe um cadastro com esse nome.'):erro(r.error);fechaModal();toast('Salvo.');depois()};
+  if(c.id)$('#a').onclick=async()=>{const r=await db.from('convidados').update({ativo:!c.ativo}).eq('id',c.id);if(r.error)return erro(r.error);fechaModal();depois()};
+}
+async function vConvidados(){
+  if(!S.temCv)return $('#v').innerHTML='<div class="note bad">Esta tela precisa da migração 004 (cantores e grupos) no banco.</div>';
+  let filtro='',ver='ativos';
+  const desenha=()=>{
+    const l=S.cv.filter(c=>(ver==='todos'||c.ativo)&&(!filtro||(c.nome+' '+(c.responsavel||'')).toLowerCase().includes(filtro)));
+    const grupo=t=>l.filter(c=>c.tipo===t);
+    $('#v').innerHTML=`<div class="acts" style="justify-content:space-between;margin-bottom:10px"><input id="bq" placeholder="Buscar…" value="${esc(filtro)}" style="flex:1;min-width:160px"><div class="acts"><label class="help"><input type="checkbox" id="vt" ${ver==='todos'?'checked':''}> mostrar arquivados</label><button class="primary" id="nv">+ Novo</button></div></div>
+      ${Object.entries(TIPO_CV).map(([t,n])=>`<div class="card"><h3>${n} (${grupo(t).length})</h3>${grupo(t).map(c=>{const w=c.contato?zap(c.contato,`Paz${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga.`):null;
+        return `<div class="row"><div><b>${esc(c.nome)}</b> ${c.ativo?'':'<span class="pill">arquivado</span>'} ${c.obs&&/a completar/i.test(c.obs)?'<span class="pill warn">completar cadastro</span>':''}<div class="help">${[c.responsavel?'Resp.: '+esc(c.responsavel):'',c.contato?esc(fmtFone(c.contato)):'sem contato',c.igreja?esc(c.igreja):''].filter(Boolean).join(' · ')}</div></div>
+        <div class="acts">${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}<button class="sm" data-ed="${c.id}">Editar</button></div></div>`}).join('')||'<p class="muted">Nenhum.</p>'}</div>`).join('')}`;
+    $('#bq').oninput=e=>{filtro=e.target.value.toLowerCase();const p=e.target.selectionStart;desenha();const b=$('#bq');b.focus();b.setSelectionRange(p,p)};
+    $('#vt').onchange=e=>{ver=e.target.checked?'todos':'ativos';desenha()};
+    $('#nv').onclick=()=>editorConvidado(null,rec);
+    document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editorConvidado(S.cv.find(c=>c.id===+b.dataset.ed),rec));
+  };
+  const rec=async()=>{const r=await db.from('convidados').select('*').order('nome');if(!r.error)S.cv=r.data;desenha()};
+  desenha();
+}
+
+/* ---------- Equipes fixas ---------- */
+async function vEquipes(){
+  if(!S.G.length)return $('#v').innerHTML='<div class="note bad">As equipes fixas ainda não existem no banco. Rode a migração 003.</div>';
+  const vocais=S.pessoas.filter(p=>!/^Minist/.test(p.funcao)||true);
+  $('#v').innerHTML=`<div class="note">Mudar uma equipe aqui vale para as <b>próximas</b> escalas criadas. Escalas que já existem não mudam (edite pelo Calendário).</div>`+
+    S.G.map((g,i)=>`<div class="card" data-g="${esc(g.nome)}"><h3>${esc(g.nome)} <span class="help">· ${g.mem.length} integrante${g.mem.length===1?'':'s'}</span></h3>
+      <label class="f">Ministro(a)<select class="gm">${opt('','—',g.min||'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,g.min||'')).join('')}</select></label>
+      <details ${i===0?'':''}><summary class="help" style="cursor:pointer">Integrantes: ${esc(g.mem.map(id=>prim(nomeP(id))).join(', ')||'nenhum')}</summary>
+      <div class="members" style="margin-top:6px">${vocais.map(x=>`<label class="chk"><input type="checkbox" class="gi" value="${x.id}" ${g.mem.includes(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
+      <div class="acts" style="margin-top:8px"><button class="primary sm gs">Salvar ${esc(g.nome)}</button></div></div>`).join('');
+  document.querySelectorAll('.gs').forEach(b=>b.onclick=async()=>{
+    const card=b.closest('[data-g]'),nome=card.dataset.g,min=card.querySelector('.gm').value,sel=[...card.querySelectorAll('.gi:checked')].map(i=>+i.value);
+    const a=await db.from('grupos').update({ministro_id:min?+min:null}).eq('nome',nome);if(a.error)return erro(a.error);
+    const d=await db.from('grupo_membros').delete().eq('grupo',nome);if(d.error)return erro(d.error);
+    if(sel.length){const r=await db.from('grupo_membros').insert(sel.map(p=>({grupo:nome,pessoa_id:p})));if(r.error)return erro(r.error)}
+    toast(nome+' salva.');await carregaBase(S.uid);vEquipes()});
+}
+
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
 async function vPessoas(){
@@ -113,7 +529,7 @@ async function vPessoas(){
   const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
     return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
     <div class="acts"><span class="pill ${ok.has(x.id)?'ok':'warn'}">${ok.has(x.id)?'Aceite feito':'Aceite pendente'}</span>
-    <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
+    <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w&&S.envio?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
     <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
   $('#v').innerHTML=`<div class="card"><h3>Cadastrar pessoa</h3><div class="grid2">
     <label class="f">Nome<input id="n" maxlength="80"></label><label class="f">Função<select id="f">${FUN.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
@@ -125,57 +541,12 @@ async function vPessoas(){
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('Link copiado.')}catch{prompt('Copie o link:',b.dataset.copy)}});
   document.querySelectorAll('[data-tog]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('pessoas').update({ativo:b.dataset.at!=='true'}).eq('id',+b.dataset.tog);if(error)return erro(error);vPessoas()});
 }
-async function vEscalas(){
-  const [e,p,gr,gm]=await Promise.all([db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',hoje()).order('data'),db.from('pessoas').select('id,nome,funcao,naipe').eq('ativo',true).order('nome'),
-    db.from('grupos').select('nome,ministro_id').order('nome'),db.from('grupo_membros').select('grupo,pessoa_id')]);
-  if(e.error||p.error)return $('#v').innerHTML=`<div class="note bad">${esc((e.error||p.error).message)}</div>`;
-  // equipes fixas (Equipe A, B...): se ainda não existirem no banco, o campo volta a ser texto livre
-  const G=(gr.error||gm.error)?[]:(gr.data||[]).map(g=>({nome:g.nome,min:g.ministro_id,mem:(gm.data||[]).filter(x=>x.grupo===g.nome).map(x=>x.pessoa_id)}));
-  const nm=id=>p.data.find(x=>x.id===id)?.nome||'?',est={pendente:'warn',confirmado:'ok',recusou:'bad'};
-  const CULTOS=['Culto Divino','Culto de oração','Programação de domingo','Evento especial'];
-  const POR_DIA={6:'Culto Divino',0:'Programação de domingo',3:'Culto de oração'};
-  $('#v').innerHTML=`<div class="card"><h3>Nova escala</h3><div class="grid2">
-    <label class="f">Data<input type="date" id="d" min="${hoje()}"></label><label class="f">Culto<select id="c">${CULTOS.map(x=>`<option>${x}</option>`).join('')}</select></label>
-    <label class="f">Equipe${G.length?`<select id="q"><option value="">Escolha a equipe…</option>${G.map(g=>`<option>${esc(g.nome)}</option>`).join('')}<option value="__outra">Outra equipe (evento especial)…</option></select><input id="qo" placeholder="Nome da equipe" maxlength="30" hidden>`:`<input id="q" placeholder="Equipe A" maxlength="30">`}</label>
-    <label class="f">Ministro(a)<select id="m"><option value="">—</option>${p.data.filter(x=>/^Minist/.test(x.funcao)).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
-    <p class="help" id="resumo" style="margin:4px 0 6px"></p><div id="aviso"></div>
-    <details id="aj"><summary class="help" style="cursor:pointer">Ajustar integrantes (só para exceções, como uma troca de última hora ou um evento especial)</summary>
-    <div class="members" style="margin-top:6px">${p.data.map(x=>`<label class="chk"><input type="checkbox" value="${x.id}"><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')||'<span class="muted">Cadastre pessoas primeiro.</span>'}</div></details>
-    <div class="acts" style="margin-top:10px"><button class="primary" id="cr">Criar escala</button></div></div>
-    <div class="card"><h3>Próximas escalas (${e.data.length})</h3>${e.data.map(x=>`<div class="row"><div><b>${fd(x.data)}</b> · ${esc(x.culto)} · ${esc(x.equipe)}${x.especial?' <span class="pill">especial</span>':''}
-      <div class="help">Ministro(a): ${x.ministro_id?esc(nm(x.ministro_id)):'—'}</div>
-      <div class="help">${x.equipe_membros.map(m=>`${esc(nm(m.pessoa_id))} <span class="pill ${est[m.confirmacao]}">${m.confirmacao}</span>`).join(' · ')||'Sem integrantes'}</div></div>
-      <button class="sm danger" data-del="${x.id}">Excluir</button></div>`).join('')||'<p class="muted">Nenhuma escala futura.</p>'}</div>`;
-  const eq=()=>G.length?($('#q').value==='__outra'?$('#qo').value.trim():$('#q').value):$('#q').value.trim();
-  const marcados=()=>[...document.querySelectorAll('.members input:checked')].map(i=>+i.value);
-  async function refresh(){
-    const ids=marcados(),m=$('#m').value,d=$('#d').value;
-    $('#resumo').textContent=ids.length||m?`${m?'Ministro(a): '+nm(+m)+'. ':''}${ids.length} integrante${ids.length===1?'':'s'}: ${ids.map(nm).join(', ')||'nenhum'}.`:'Escolha a data e a equipe: o ministro(a) e os integrantes são preenchidos sozinhos.';
-    let av='';
-    if(d){const r=await db.from('indisponibilidades').select('pessoa_id').eq('data',d);
-      if(!r.error){const bl=new Set((r.data||[]).map(x=>x.pessoa_id)),q=[...ids,...(m?[+m]:[])].filter(i=>bl.has(i));
-        if(q.length)av=`<div class="note warn">Atenção: ${q.map(nm).join(', ')} marcou${q.length>1?'ram':''} que não pode nesta data.</div>`}}
-    $('#aviso').innerHTML=av}
-  $('#d').onchange=()=>{const d=$('#d').value;if(d){const c=POR_DIA[new Date(d+'T12:00:00').getDay()];if(c)$('#c').value=c}refresh()};
-  $('#c').onchange=refresh;$('#m').onchange=refresh;
-  document.querySelectorAll('.members input').forEach(i=>i.onchange=refresh);
-  if(G.length)$('#q').onchange=()=>{const v=$('#q').value;$('#qo').hidden=v!=='__outra';
-    const g=G.find(x=>x.nome===v);
-    document.querySelectorAll('.members input').forEach(i=>i.checked=!!g&&g.mem.includes(+i.value));
-    $('#m').value=g&&g.min?String(g.min):'';
-    if(v==='__outra'){$('#aj').open=true}refresh()};
-  refresh();
-  $('#cr').onclick=async()=>{const d=$('#d').value,q=eq();if(!d||!q)return toast('Informe a data e a equipe.');
-    const {data:ex,error}=await db.from('equipes').insert({data:d,culto:$('#c').value,equipe:q,ministro_id:$('#m').value?+$('#m').value:null,especial:$('#c').value==='Evento especial'}).select('id').single();
-    if(error)return error.code==='23505'?toast('Já existe uma escala dessa equipe nessa data e culto.'):erro(error);
-    const ids=marcados();
-    if(ids.length){const r=await db.from('equipe_membros').insert(ids.map(i=>({equipe_id:ex.id,pessoa_id:i})));if(r.error)return erro(r.error)}
-    toast('Escala criada.');vEscalas()};
-  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta escala?'))return;const {error}=await db.from('equipes').delete().eq('id',+b.dataset.del);if(error)return erro(error);vEscalas()});
-}
 async function vTermo(){
   const {data,error}=await db.from('termos').select('*').order('versao',{ascending:false}).limit(1);
-  $('#v').innerHTML=error?`<div class="note bad">${esc(error.message)}</div>`:`<div class="card"><h3>Termo vigente · versão ${data[0].versao}</h3><div class="termo">${esc(data[0].texto)}</div><p class="help">Este texto é um rascunho: revise com a diretora e o pastor antes do uso real. Para alterar, avise para eu publicar uma nova versão; quem já aceitou precisará aceitar de novo.</p></div>`;
+  $('#v').innerHTML=error?`<div class="note bad">${esc(error.message)}</div>`:`<div class="card"><h3>Termo vigente · versão ${data[0].versao}</h3><div class="termo">${esc(data[0].texto)}</div><p class="help">Este texto é um rascunho: revise com a diretora e o pastor antes do uso real. Para alterar, avise para eu publicar uma nova versão; quem já aceitou precisará aceitar de novo.</p></div>
+    <div class="card"><h3>Envio dos links pessoais por WhatsApp</h3><p class="help">Deixe <b>desligado</b> até a diretora e o pastor aprovarem o termo e a política de privacidade. Desligado, os botões de WhatsApp com link pessoal ficam escondidos (copiar o link continua possível).</p>
+    <label class="chk"><input type="checkbox" id="envio" ${S.envio?'checked':''}><span>Envio de links pessoais liberado</span></label></div>`;
+  const ch=$('#envio');if(ch)ch.onchange=async()=>{const r=await db.from('config').upsert({chave:'envio_links',valor:{liberado:ch.checked}});if(r.error){ch.checked=!ch.checked;return erro(r.error)}S.envio=ch.checked;toast(ch.checked?'Envio liberado.':'Envio desligado.')};
 }
 
 /* ============ DIAGNÓSTICO ============ */
