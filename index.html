@@ -453,7 +453,7 @@ async function vPainel(){
     else if(a.lembrete_enviado_em&&a.estado==='aguardando'&&(Date.now()-new Date(a.lembrete_enviado_em))/864e5>2)tipo='sem_resposta';
     return {a,dias,tipo}}).filter(x=>x.tipo);
   const abre=(d,c)=>`data-go="${d}|${c}"`;
-  const prox=P.cultos.filter(c=>c.eq.length||c.aps.length).slice(0,4);
+  const prox=P.cultos.filter(c=>c.eq.length||c.aps.length).slice(0,8);
   const card=(t,n,corpo,vazio)=>n?`<div class="card"><h3>${t} <span class="pill warn">${n}</span></h3>${corpo}</div>`:'';
   const cartoes=[
     card('Cultos sem equipe (próximos 60 dias)',semEq.length,semEq.slice(0,8).map(c=>`<div class="row"><span>${fdl(c.data)} · ${esc(CULTO_CURTO[c.culto])}</span><button class="sm" ${abre(c.data,c.culto)}>Escalar</button></div>`).join('')+(semEq.length>8?`<p class="help" style="margin:10px 0 6px">e mais ${semEq.length-8} cultos sem equipe. Para preencher vários de uma vez, use o rodízio:</p><a class="btn sm" href="#/montar" style="text-decoration:none">Montar o mês</a>`:''),'Todos os cultos dos próximos 60 dias têm equipe.')
@@ -467,7 +467,7 @@ async function vPainel(){
     ,card('Disponibilidade de '+nomeMes(ym2),semResp.length,`<p class="help">Ainda não responderam: ${esc(semResp.map(x=>prim(x.nome)).join(', '))}</p>`,'Todos responderam (ou ainda não há dados).')
     ,card('Aceite do termo pendente',semAceite.length,`<p class="help">${esc(semAceite.map(p=>prim(p.nome)).join(', '))}</p>`,'Todos aceitaram o termo.')].filter(Boolean);
   $('#v').innerHTML=`<h2>Painel</h2>
-    <div class="card"><h3>Próximos cultos</h3>${prox.map(c=>`<div class="row"><div><b>${fdl(c.data)}</b> · ${esc(CULTO_CURTO[c.culto]||c.culto)} · ${c.eq[0]?esc(c.eq[0].equipe):'sem equipe'}${c.dir?` · Dir.: ${esc(c.dir)}`:''}<div class="help">${c.eq[0]&&c.eq[0].ministro_id?'Ministro(a): '+esc(nomeP(c.eq[0].ministro_id)):''}${c.aps.length?' · ♪ '+esc(c.aps.map(nomeAp).join(', ')):''}</div></div><button class="sm" ${abre(c.data,c.culto)}>Abrir</button></div>`).join('')||'<p class="muted">Nada escalado nos próximos 60 dias.</p>'}</div>
+    <div class="card"><h3>Próximos cultos</h3>${prox.map(c=>`<div class="row"><div><b>${fdl(c.data)}</b> · ${esc(CULTO_CURTO[c.culto]||c.culto)} · ${c.eq[0]?esc(c.eq[0].equipe):'sem equipe'}${c.dir?` · Dir.: ${esc(c.dir)}`:''}<div class="help">${c.eq[0]&&c.eq[0].ministro_id?'Ministro(a): '+esc(nomeP(c.eq[0].ministro_id)):''}${c.aps.length?' · ♪ '+esc(c.aps.map(nomeAp).join(', ')):''}</div></div><button class="sm" ${abre(c.data,c.culto)}>Abrir</button></div>`).join('')||'<p class="muted">Nada escalado nos próximos 60 dias.</p>'}${prox.length?`<div style="margin-top:10px"><a class="btn sm" href="#/calendario${prox[0]?'/'+prox[0].data.slice(0,7):''}" style="text-decoration:none">Ver calendário do mês</a></div>`:''}</div>
     ${cartoes.length?`<h3 style="margin:18px 0 8px">Precisa de atenção <span class="pill warn">${cartoes.length}</span></h3>${cartoes.join('')}`:`<div class="note" style="background:var(--ok-soft);color:var(--ok);font-weight:600">Tudo em ordem: não há pendências nos próximos dias.</div>`}`;
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const [d,c]=b.dataset.go.split('|');S.abrir=d+'|'+c;location.hash='#/calendario/'+d.slice(0,7)});
   document.querySelectorAll('[data-lemb]').forEach(b=>b.onclick=async()=>{const r=await db.from('apresentacoes').update({estado:'aguardando',lembrete_enviado_em:new Date().toISOString(),lembrete_enviado_por:S.uid}).eq('id',+b.dataset.lemb);if(r.error)return erro(r.error);toast('Registrado.');vPainel()});
