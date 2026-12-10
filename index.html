@@ -95,7 +95,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.7 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.2.8 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -286,7 +286,7 @@ async function abrirEditor(data,culto,depois){
       <div class="members" style="margin-top:6px">${S.pessoas.map(x=>`<label class="chk"><input type="checkbox" class="im" value="${x.id}" ${memAtual.has(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
     ${S.temCv?`<h3 style="margin-top:14px">Mensagem musical (cantores e grupos)</h3><div id="aps">${C.aps.map(apRow).join('')}</div>
       <div class="acts" style="margin-top:6px"><button class="sm" id="apadd" type="button">+ Adicionar cantor ou grupo</button></div>`:`<div class="note warn">Cantores e grupos ainda não estão ativados no banco (falta rodar a migração 004).</div>`}
-    <div class="acts" style="margin-top:14px"><button class="primary" id="sv">Salvar</button><button id="x">Fechar</button>${eq?`<button class="danger" id="del" style="margin-left:auto">Excluir escala</button>`:''}</div>
+    <div class="acts" style="margin-top:14px"><button class="primary" id="sv">Salvar</button><button id="x">Fechar</button>${eq||C.dir||C.aps.length?`<button class="danger" id="del" style="margin-left:auto">${eq?'Excluir escala':'Limpar culto'}</button>`:''}</div>
     ${eq?`<details style="margin-top:12px"><summary class="help" style="cursor:pointer">Avisar a equipe pelo WhatsApp</summary><div id="wa" style="margin-top:6px"></div></details>`:''}`);
   const ids=()=>[...document.querySelectorAll('#modal .im:checked')].map(i=>+i.value);
   const nomeEq=()=>S.G.length?($('#eq').value==='__outra'?$('#eqo').value.trim():$('#eq').value):$('#eq').value.trim();
@@ -302,8 +302,17 @@ async function abrirEditor(data,culto,depois){
   aviso();$('#x').onclick=fechaModal;
   const bindAp=()=>{document.querySelectorAll('#modal .arm').forEach(b=>b.onclick=()=>b.closest('.aprow').remove())};bindAp();
   if(S.temCv)$('#apadd').onclick=()=>{$('#aps').insertAdjacentHTML('beforeend',apRow({}));bindAp()};
-  if(eq)$('#del').onclick=async()=>{if(!confirm('Excluir esta escala? (A direção e a mensagem musical do dia são mantidas.)'))return;
-    const {error}=await db.from('equipes').delete().eq('id',eq.id);if(error)return erro(error);fechaModal();toast('Escala excluída.');depois&&depois()};
+  if($('#del'))$('#del').onclick=async()=>{
+    if(!confirm(eq?'Excluir a equipe deste culto?':'Limpar a direção e a mensagem musical deste culto?'))return;
+    try{
+      if(eq){const r=await db.from('equipes').delete().eq('id',eq.id);if(r.error)throw r.error}
+      const resto=(C.dir?1:0)+C.aps.length;
+      if(resto&&(!eq||confirm('Remover também a direção de música e a mensagem musical deste culto?\n\nOK = deixar o culto totalmente vazio.\nCancelar = manter só a direção e a mensagem.'))){
+        const d=await db.from('cultos_dia').delete().eq('data',data).eq('culto',culto);if(d.error)throw d.error;
+        if(S.temCv){const q=await db.from('apresentacoes').delete().eq('data',data).eq('culto',culto);if(q.error)throw q.error}
+      }
+      fechaModal();toast(eq?'Escala excluída.':'Culto limpo.');depois&&depois();
+    }catch(e){erro(e)}};
   $('#sv').onclick=async()=>{
     $('#sv').disabled=true;
     try{
