@@ -52,6 +52,10 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);m
 .onlyprint{display:none}.wdm{display:none}
 @media(max-width:640px){.cal{grid-template-columns:1fr}.cal .ch,.cal .cd.off{display:none}.cd{min-height:0}.cd .dn{font-size:14px}.wdm{display:inline}.aprow{grid-template-columns:1fr}.chip{font-size:14px}}
 @media print{@page{size:landscape;margin:10mm}header.top,.tabs,.noprint,#toast,#modal{display:none!important}body{background:#fff;color:#000;padding:0}.onlyprint{display:block}.cal{gap:2px}.cd{min-height:70px;break-inside:avoid}.cd.off{opacity:.3}.chip{break-inside:avoid;border:1px solid #888;background:#fff!important;color:#000!important;font-size:10px}.wrap{max-width:none}}
+.termo{white-space:normal;line-height:1.55;padding:16px 18px}
+.termo h4{margin:0 0 12px;font-size:17px;letter-spacing:.2px}.termo h5{margin:16px 0 4px;font-size:15px;color:var(--accent)}
+.termo p{margin:0 0 10px}.termo ul{margin:0 0 10px;padding-left:20px}.termo hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.termo .ass{color:var(--muted);font-size:14px}
 </style>
 </head>
 <body>
@@ -80,7 +84,7 @@ async function viewLink(token){
   if(info.aceite_pendente){
     app.innerHTML=shell(`<div class="card"><h2>Olá, ${esc(info.nome)}!</h2>
       <p>Antes de começar, leia como o Departamento de Música usa os seus dados.</p>
-      <div class="termo">${esc(info.termo_texto)}</div>
+      <div class="termo">${termoHTML(info.termo_texto)}</div>
       <label class="chk"><input type="checkbox" id="ac1"><span>Li e concordo com o uso dos meus dados para organizar as escalas.</span></label>
       <label class="chk"><input type="checkbox" id="ac2"><span>(Opcional) Autorizo guardar o <b>dia e o mês</b> do meu aniversário apenas para felicitações pelo Ministério da Música.</span></label>
       <div class="acts" style="margin-top:12px"><button class="primary" id="aceitar" disabled>Aceitar e continuar</button></div></div>`);
@@ -520,6 +524,23 @@ async function vEquipes(){
     toast(nome+' salva.');await carregaBase(S.uid);vEquipes()});
 }
 
+/* texto do termo: "# título", "## subtítulo", "- item", "**negrito**", "---" */
+function termoHTML(t){
+  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  let h='',lista=false;const fecha=()=>{if(lista){h+='</ul>';lista=false}};
+  for(const l of String(t||'').split('\n')){
+    const x=l.trim();
+    if(/^- /.test(x)){if(!lista){h+='<ul>';lista=true}h+=`<li>${inl(x.slice(2))}</li>`;continue}
+    fecha();
+    if(!x)continue;
+    if(x==='---')h+='<hr>';
+    else if(/^## /.test(x))h+=`<h5>${inl(x.slice(3))}</h5>`;
+    else if(/^# /.test(x))h+=`<h4>${inl(x.slice(2))}</h4>`;
+    else h+=`<p>${inl(x)}</p>`;
+  }
+  fecha();return h;
+}
+
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
 async function vPessoas(){
@@ -543,7 +564,7 @@ async function vPessoas(){
 }
 async function vTermo(){
   const {data,error}=await db.from('termos').select('*').order('versao',{ascending:false}).limit(1);
-  $('#v').innerHTML=error?`<div class="note bad">${esc(error.message)}</div>`:`<div class="card"><h3>Termo vigente · versão ${data[0].versao}</h3><div class="termo">${esc(data[0].texto)}</div><p class="help">Este texto é um rascunho: revise com a diretora e o pastor antes do uso real. Para alterar, avise para eu publicar uma nova versão; quem já aceitou precisará aceitar de novo.</p></div>
+  $('#v').innerHTML=error?`<div class="note bad">${esc(error.message)}</div>`:`<div class="card"><h3>Termo vigente · versão ${data[0].versao}</h3><div class="termo">${termoHTML(data[0].texto)}</div><p class="help">Para alterar o texto, avise para publicar uma nova versão; quem já aceitou precisará aceitar de novo.</p></div>
     <div class="card"><h3>Envio dos links pessoais por WhatsApp</h3><p class="help">Deixe <b>desligado</b> até a diretora e o pastor aprovarem o termo e a política de privacidade. Desligado, os botões de WhatsApp com link pessoal ficam escondidos (copiar o link continua possível).</p>
     <label class="chk"><input type="checkbox" id="envio" ${S.envio?'checked':''}><span>Envio de links pessoais liberado</span></label></div>`;
   const ch=$('#envio');if(ch)ch.onchange=async()=>{const r=await db.from('config').upsert({chave:'envio_links',valor:{liberado:ch.checked}});if(r.error){ch.checked=!ch.checked;return erro(r.error)}S.envio=ch.checked;toast(ch.checked?'Envio liberado.':'Envio desligado.')};
