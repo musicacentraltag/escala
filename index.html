@@ -96,7 +96,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.3.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.3.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -548,11 +548,28 @@ async function vConvidados(){
   desenha();
 }
 
+
+/* equipe de uma pessoa (texto curto) */
+function equipeDe(id){const g=S.G.find(x=>x.mem.includes(id));if(g)return g.nome;const m=S.G.find(x=>x.min===id);return m?'ministro(a) da '+m.nome:''}
+async function localizarMembro(id){
+  const p=S.pessoas.find(x=>x.id===id);if(!p)return '';
+  const g=S.G.find(x=>x.mem.includes(id)),m=S.G.filter(x=>x.min===id);
+  let l=[];
+  if(g)l.push(`<b>${esc(g.nome)}</b>`);
+  m.forEach(x=>l.push(`ministro(a) da <b>${esc(x.nome)}</b>`));
+  if(!l.length)l.push('<b>não está em nenhuma equipe fixa</b>');
+  let prox='';
+  try{const r=await db.from('equipes').select('data,culto,ministro_id,equipe_membros(pessoa_id)').gte('data',hoje()).order('data');
+    const mine=(r.data||[]).filter(e=>e.ministro_id===id||(e.equipe_membros||[]).some(x=>x.pessoa_id===id))[0];
+    prox=mine?`${fdl(mine.data)} · ${esc(mine.culto)}`:'nenhuma escala marcada';}catch(e){prox='não foi possível consultar'}
+  return `<b>${esc(p.nome)}</b><div class="help">${esc(p.funcao)}${p.naipe?' · '+esc(p.naipe):''}</div><div style="margin-top:6px">Equipe: ${l.join(' · ')}</div><div>Próxima escala: ${prox}</div>`;
+}
+
 /* ---------- Equipes fixas ---------- */
 async function vEquipes(){
   if(!S.G.length)return $('#v').innerHTML='<div class="note bad">As equipes fixas ainda não existem no banco. Rode a migração 003.</div>';
   const vocais=S.pessoas.filter(p=>!/^Minist/.test(p.funcao)||true);
-  $('#v').innerHTML=`<div class="note">Mudar uma equipe aqui vale para as <b>próximas</b> escalas criadas. Escalas que já existem não mudam (edite pelo Calendário).</div>`+
+  $('#v').innerHTML=`<div class="card"><h3>Localizar membro</h3><input id="lm" placeholder="Digite o nome" autocomplete="off" style="width:100%"><div id="lml" class="acts" style="gap:6px;margin-top:6px"></div><div id="lmr" style="margin-top:8px"></div></div>`+`<div class="note">Mudar uma equipe aqui vale para as <b>próximas</b> escalas criadas. Escalas que já existem não mudam (edite pelo Calendário).</div>`+
     S.G.map((g,i)=>`<div class="card" data-g="${esc(g.nome)}"><h3>${esc(g.nome)} <span class="help">· ${g.mem.length} integrante${g.mem.length===1?'':'s'}</span></h3>
       <div class="f" style="margin-bottom:8px"><span>Ministro(a)</span><div class="acts" style="gap:8px;align-items:center"><b class="gmt" style="color:var(--fg);font-weight:600">${esc(g.min?nomeP(g.min):'Sem ministro(a)')}</b><button class="sm gtr" type="button">Trocar ministro</button></div><select class="gm" hidden>${opt('','—',g.min||'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,g.min||'')).join('')}</select></div>
       <div class="help" style="margin:4px 0 6px"><b>Integrantes desta equipe (${g.mem.length})</b></div>
@@ -561,6 +578,10 @@ async function vEquipes(){
       <p class="help" style="margin:6px 0 4px">Marcados = fazem parte da ${esc(g.nome)}. Os marcados aparecem primeiro e em verde.</p>
       <div class="members" style="margin-top:6px">${[...vocais].sort((x,y)=>(g.mem.includes(y.id)-g.mem.includes(x.id))||x.nome.localeCompare(y.nome)).map(x=>`<label class="chk${g.mem.includes(x.id)?' sel':''}"><input type="checkbox" class="gi" value="${x.id}" ${g.mem.includes(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
       <div class="acts" style="margin-top:8px"><button class="primary sm gs">Salvar ${esc(g.nome)}</button></div></div>`).join('');
+  const lm=$('#lm'),norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  lm.oninput=()=>{const q=norm(lm.value.trim());$('#lmr').innerHTML='';const L=$('#lml');
+    L.innerHTML=q?S.pessoas.filter(x=>norm(x.nome).includes(q)).slice(0,8).map(x=>`<button class="sm lmb" type="button" data-id="${x.id}">${esc(x.nome)}</button>`).join('')||'<span class="muted">Ninguém encontrado.</span>':'';
+    L.querySelectorAll('.lmb').forEach(b=>b.onclick=async()=>{$('#lmr').innerHTML=await localizarMembro(+b.dataset.id);L.innerHTML='';lm.value=b.textContent})};
   document.querySelectorAll('.gtr').forEach(b=>b.onclick=()=>{const c=b.closest('[data-g]'),s=c.querySelector('.gm');s.hidden=false;b.hidden=true;s.onchange=()=>{c.querySelector('.gmt').textContent=s.value?s.selectedOptions[0].textContent:'Sem ministro(a)'}});
   document.querySelectorAll('.gi').forEach(i=>i.onchange=()=>i.closest('label').classList.toggle('sel',i.checked));
   document.querySelectorAll('.gs').forEach(b=>b.onclick=async()=>{
@@ -691,7 +712,7 @@ async function vPessoas(){
   if(p.error)return $('#v').innerHTML=`<div class="note bad">${esc(p.error.message)}</div>`;
   const vmax=t.data?.[0]?.versao,ok=new Set((a.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
   const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
-    return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
+    return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${equipeDe(x.id)?' · '+esc(equipeDe(x.id)):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
     <div class="acts"><span class="pill ${ok.has(x.id)?'ok':'warn'}">${ok.has(x.id)?'Aceite feito':'Aceite pendente'}</span>
     <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w&&S.envio?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
     <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
