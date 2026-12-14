@@ -96,7 +96,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.3.2 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.4.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -144,15 +144,15 @@ async function viewGestao(){
   const sair=()=>{$('#sair').onclick=async()=>{await db.auth.signOut();location.hash='';location.reload()}};
   if(error||!perfil){app.innerHTML=shell(`<div class="note bad">Não consegui carregar o seu perfil. ${esc(error?.message||'')}</div>`,out);sair();return}
   if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
-  if(perfil.papel!=='admin'){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
+  if(!['admin','secretaria'].includes(perfil.papel)){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
   fechaModal();
-  const mt=location.hash.match(/^#\/(painel|calendario|montar|pessoas|convidados|equipes|termo)(?:\/(\d{4}-\d{2}))?/)||[];
-  const tab=mt[1]||'painel',ym=mt[2]||'';
-  const abas=[['painel','Painel'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['termo','Termo']];
+  const mt=location.hash.match(/^#\/(painel|pendencias|calendario|montar|pessoas|convidados|equipes|termo)(?:\/(\d{4}-\d{2}))?/)||[];
+  const sec=perfil.papel==='secretaria';S.papel=perfil.papel;const tab=sec?'pendencias':(mt[1]||'painel'),ym=mt[2]||'';
+  const abas=sec?[['pendencias','Pendências']]:[['painel','Painel'],['pendencias','Pendências'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['termo','Termo']];
   const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
   app.innerHTML=shell(tabs+'<div id="v"><p class="muted">Carregando…</p></div>',out);sair();
   try{await carregaBase(session.user.id);
-    await ({painel:vPainel,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,termo:vTermo})[tab]()}
+    await ({painel:vPainel,pendencias:vPendencias,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,termo:vTermo})[tab]()}
   catch(e){$('#v').innerHTML=`<div class="note bad">Não foi possível carregar: ${esc(e.message||e)}</div>`}
 }
 /* ===== Funções puras (sem tela): datas, rodízio de equipes e de direção ===== */
@@ -221,15 +221,25 @@ const opt=(v,t,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selec
 const fdl=s=>{const d=dt(s);return `${WD[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`};
 const nomeMes=ym=>{const [y,m]=ym.split('-');return ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][+m-1]+' de '+y};
 
+
+/* códigos dos links pessoais: só a gestão obtém (função links_pessoais da migração 009; antes dela, leitura direta) */
+async function carregaTokens(){
+  const m={};
+  let r=await db.rpc('links_pessoais');
+  if(r.error)r=await db.from('pessoas').select('id,link_token');
+  if(!r.error)(r.data||[]).forEach(x=>{m[x.id]=x.link_token});
+  return m}
+
 async function carregaBase(uid){
   S.uid=uid;
   const [p,g,gm,cv,cf]=await Promise.all([
-    db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone,link_token').eq('ativo',true).order('nome'),
+    db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone').eq('ativo',true).order('nome'),
     db.from('grupos').select('nome,ministro_id').order('nome'),db.from('grupo_membros').select('grupo,pessoa_id'),
     db.from('convidados').select('*').order('nome'),
     db.from('config').select('chave,valor').in('chave',['direcao_nomes','envio_links'])]);
   if(p.error)throw p.error;
   S.pessoas=p.data;
+  if(S.papel!=='secretaria'&&S.papel!=='ministro_equipe'){const tk=await carregaTokens();S.pessoas.forEach(x=>{x.link_token=tk[x.id]})}
   S.G=(g.error||gm.error)?[]:(g.data||[]).map(x=>({nome:x.nome,min:x.ministro_id,mem:(gm.data||[]).filter(y=>y.grupo===x.nome).map(y=>y.pessoa_id)}));
   S.temCv=!cv.error;S.cv=cv.error?[]:cv.data;
   const c={};(cf.data||[]).forEach(x=>c[x.chave]=x.valor);
@@ -629,6 +639,84 @@ function trocarMembro(){
   pass1();
 }
 
+
+/* ---------- Pendências (secretárias e gestão): quem ainda não confirmou ---------- */
+const ROT_CONTATO={mensagem_enviada:'Mensagem enviada',ligou_sem_atender:'Ligou, não atendeu',confirmou:'Confirmou',nao_pode:'Não pode',outro:'Outro contato'};
+const diasAtras=ts=>Math.max(0,Math.floor((Date.now()-new Date(ts).getTime())/86400000));
+function sugestaoContato(dias,cs){
+  const msgs=cs.filter(x=>x.resultado==='mensagem_enviada'),lig=cs.some(x=>x.resultado==='ligou_sem_atender');
+  if(dias<=1)return ['Ligar','bad'];
+  if(!msgs.length)return dias>7?['Ainda cedo','']:['Pedir agora','warn'];
+  const ult=diasAtras(msgs[0].criado_em);
+  if(ult>=2)return [dias<=3?'Lembrar e ligar':'Lembrar',dias<=3?'bad':'warn'];
+  return [lig?'Tentar de novo':'Aguardando','']
+}
+async function vPendencias(){
+  const h=hoje(),fim=addDias(h,28);
+  const [e,c,se]=await Promise.all([
+    db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data').order('id'),
+    db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
+    db.from('secretaria_equipes').select('perfil_id,grupo')]);
+  if(e.error)throw e.error;
+  if(c.error||se.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
+  const minhas=new Set((se.data||[]).filter(x=>x.perfil_id===S.uid).map(x=>x.grupo));
+  const sec=S.papel==='secretaria',temDiv=minhas.size>0;
+  const filtro=window.__pendFiltro||(sec&&temDiv?'minhas':'todas');
+  const eqSel=filtro==='minhas'?[...minhas]:(filtro==='todas'?null:[filtro]);
+  const contatos={};(c.data||[]).forEach(x=>{(contatos[x.equipe_id+'|'+x.pessoa_id]=contatos[x.equipe_id+'|'+x.pessoa_id]||[]).push(x)});
+  const itens=[];
+  (e.data||[]).forEach(q=>{
+    if(eqSel&&!eqSel.includes(q.equipe))return;
+    const add=(pid,papel,conf)=>{if(conf!=='pendente'||!pid)return;const p=S.pessoas.find(x=>x.id===pid);if(!p)return;itens.push({q,p,papel,cs:contatos[q.id+'|'+pid]||[],dias:Math.round((dt(q.data)-dt(h))/86400000)})};
+    add(q.ministro_id,'Ministro(a)',q.ministro_confirmacao);
+    (q.equipe_membros||[]).forEach(m=>add(m.pessoa_id,(S.pessoas.find(x=>x.id===m.pessoa_id)||{}).naipe||'Integrante',m.confirmacao));
+  });
+  const ordem={'Ligar':0,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
+  itens.forEach(i=>i.sug=sugestaoContato(i.dias,i.cs));
+  itens.sort((x,y)=>(ordem[x.sug[0]]-ordem[y.sug[0]])||x.q.data.localeCompare(y.q.data)||x.p.nome.localeCompare(y.p.nome));
+  const opts=`<option value="todas" ${filtro==='todas'?'selected':''}>Todas as equipes</option>${sec&&temDiv?`<option value="minhas" ${filtro==='minhas'?'selected':''}>Só as minhas equipes (${[...minhas].sort().join(', ')})</option>`:''}${S.G.map(g=>`<option value="${esc(g.nome)}" ${filtro===g.nome?'selected':''}>${esc(g.nome)}</option>`).join('')}`;
+  const linha=i=>{
+    const {q,p}=i,ult=i.cs[0],w=zap(p.whatsapp||p.telefone,msgPendente(i));
+    return `<div class="row pd" data-eq="${q.id}" data-p="${p.id}"><div><b>${esc(p.nome)}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>
+      <div class="help">${esc(i.papel)} · ${esc(q.equipe)} · ${fdl(q.data)} (${esc(q.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}</div>
+      <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
+      <div class="acts" style="gap:6px">${w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
+      <button class="sm pr" data-r="confirmou">Confirmou</button><button class="sm pr" data-r="nao_pode">Não pode</button><button class="sm pr" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
+  $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.</div>
+    <div class="card"><label class="f">Equipes<select id="pf">${opts}</select></label>
+    <h3 style="margin-top:10px">${itens.length?itens.length+' pendente'+(itens.length>1?'s':''):'Nenhuma pendência'}</h3>
+    ${itens.length?itens.map(linha).join(''):'<p class="help">Tudo confirmado nas equipes selecionadas.</p>'}</div>
+    ${sec&&!temDiv?'<div class="note warn">A gestão ainda não definiu quais equipes são suas. Enquanto isso você vê todas.</div>':''}`;
+  $('#pf').onchange=()=>{window.__pendFiltro=$('#pf').value;vPendencias()};
+  const reg=async(row,res,mot)=>{const r=await db.rpc('escala_contato_registrar',{p_equipe:+row.dataset.eq,p_pessoa:+row.dataset.p,p_resultado:res,p_motivo:mot||null});if(r.error)return erro(r.error);toast(res==='confirmou'?'Confirmação registrada.':res==='nao_pode'?'Recusa registrada.':'Contato registrado.');vPendencias()};
+  document.querySelectorAll('.pwa').forEach(a=>a.addEventListener('click',()=>{const row=a.closest('.pd');setTimeout(()=>reg(row,'mensagem_enviada'),600)}));
+  document.querySelectorAll('.pr').forEach(b=>b.onclick=()=>{const row=b.closest('.pd'),r=b.dataset.r;
+    if(r==='nao_pode'){modal(`<h3>Não pode</h3><p class="help">Motivo (opcional):</p><input id="mt" maxlength="120" style="width:100%" placeholder="Ex.: viagem, saúde, trabalho"><div class="acts" style="margin-top:12px"><button class="primary" id="ok">Registrar</button><button id="x">Cancelar</button></div>`);$('#x').onclick=fechaModal;$('#ok').onclick=()=>{const m=$('#mt').value;fechaModal();reg(row,'nao_pode',m)};return}
+    reg(row,r)});
+}
+function msgPendente(i){
+  const nome=i.p.nome.split(' ')[0],papel=i.papel==='Ministro(a)'?'como ministro(a) da '+i.q.equipe:'na '+i.q.equipe;
+  let t=`A paz do Senhor, ${nome}! Aqui é do Departamento de Música da IASD Central de Taguatinga. Você está escalado(a) ${papel} no ${i.q.culto} de ${fdl(i.q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`;
+  if(S.envio&&S.papel==='admin'&&i.p.link_token)t+=`\nSe preferir, confirme pelo seu link: ${base}#/p/${i.p.link_token}`;
+  return t}
+
+
+async function secretariasHTML(){
+  const [pf,se]=await Promise.all([db.from('perfis').select('id,nome,email').eq('papel','secretaria').eq('ativo',true).order('email'),db.from('secretaria_equipes').select('perfil_id,grupo')]);
+  if(pf.error||se.error)return '';
+  const L=pf.data||[];
+  if(!L.length)return `<div class="card"><h3>Secretárias</h3><p class="help">Nenhuma secretária liberada ainda. Cada uma entra uma vez com o Gmail dela; depois você libera no SQL Editor: <code>update perfis set papel='secretaria', ativo=true where email in ('gmail-da-secretaria');</code></p></div>`;
+  const sem=S.G.filter(g=>!(se.data||[]).some(x=>x.grupo===g.nome)).map(g=>g.nome);
+  return `<div class="card" id="secs"><h3>Secretárias: quem acompanha cada equipe</h3><p class="help">Marque as equipes de cada uma. Elas veem as pendências dessas equipes (e podem ver todas, se quiserem).${sem.length?` <b>Sem secretária: ${sem.join(', ')}.</b>`:''}</p>
+  ${L.map(p=>`<div class="sc" data-pf="${p.id}" style="margin-bottom:10px"><b>${esc(p.nome||p.email)}</b><div class="members" style="margin-top:6px">${S.G.map(g=>`<label class="chk${(se.data||[]).some(x=>x.perfil_id===p.id&&x.grupo===g.nome)?' sel':''}"><input type="checkbox" class="sg" value="${esc(g.nome)}" ${(se.data||[]).some(x=>x.perfil_id===p.id&&x.grupo===g.nome)?'checked':''}><span>${esc(g.nome)}</span></label>`).join('')}</div><div class="acts" style="margin-top:6px"><button class="primary sm ss">Salvar</button></div></div>`).join('')}</div>`}
+function ligaSecretarias(){
+  document.querySelectorAll('#secs .sg').forEach(i=>i.onchange=()=>i.closest('label').classList.toggle('sel',i.checked));
+  document.querySelectorAll('#secs .ss').forEach(b=>b.onclick=async()=>{
+    const card=b.closest('.sc'),id=card.dataset.pf,sel=[...card.querySelectorAll('.sg:checked')].map(i=>i.value);
+    const d=await db.from('secretaria_equipes').delete().eq('perfil_id',id);if(d.error)return erro(d.error);
+    if(sel.length){const r=await db.from('secretaria_equipes').insert(sel.map(g=>({perfil_id:id,grupo:g})));if(r.error)return erro(r.error)}
+    toast('Divisão salva.');vEquipes()})}
+
 /* ---------- Equipes fixas ---------- */
 async function vEquipes(){
   if(!S.G.length)return $('#v').innerHTML='<div class="note bad">As equipes fixas ainda não existem no banco. Rode a migração 003.</div>';
@@ -655,6 +743,7 @@ async function vEquipes(){
     const d=await db.from('grupo_membros').delete().eq('grupo',nome);if(d.error)return erro(d.error);
     if(sel.length){const r=await db.from('grupo_membros').insert(sel.map(p=>({grupo:nome,pessoa_id:p})));if(r.error)return erro(r.error)}
     toast(nome+' salva.');await carregaBase(S.uid);vEquipes()});
+  const sh=await secretariasHTML();if(sh){$('#v').insertAdjacentHTML('beforeend',sh);ligaSecretarias()}
 }
 
 /* texto do termo: "# título", "## subtítulo", "- item", "**negrito**", "---" */
@@ -773,8 +862,9 @@ function ligaTrocas(token,info){
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
 async function vPessoas(){
-  const [p,a,t]=await Promise.all([db.from('pessoas').select('*').order('nome'),db.from('aceites').select('pessoa_id,versao'),db.from('termos').select('versao').order('versao',{ascending:false}).limit(1)]);
+  const [p,a,t]=await Promise.all([db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone').order('nome'),db.from('aceites').select('pessoa_id,versao'),db.from('termos').select('versao').order('versao',{ascending:false}).limit(1)]);
   if(p.error)return $('#v').innerHTML=`<div class="note bad">${esc(p.error.message)}</div>`;
+  if(p.data){const tk=await carregaTokens();p.data.forEach(x=>{x.link_token=tk[x.id]})}
   const vmax=t.data?.[0]?.versao,ok=new Set((a.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
   const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
     return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${equipeDe(x.id)?' · '+esc(equipeDe(x.id)):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
