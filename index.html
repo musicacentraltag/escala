@@ -98,15 +98,17 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
 async function viewLink(token,op={}){
   const draw=(h,a)=>{if(VL.box)VL.box.innerHTML=h;else app.innerHTML=shell(h,a)};
-  const {data:info,error}=await db.rpc('link_info',{p_token:token});
+  let {data:info,error}=VL.prev&&VL.pessoa?await db.rpc('previa_info',{p_pessoa:VL.pessoa}):await db.rpc('link_info',{p_token:token});
+  if(error&&VL.prev)({data:info,error}=await db.rpc('link_info',{p_token:token}));
   if(error){draw(`<div class="note bad">Não consegui carregar agora. Tente de novo em instantes.</div>`);return}
   if(!info){draw(`<div class="card"><h2>Link não encontrado</h2><p class="muted">Este link não é válido ou foi desativado. Peça um novo à gestão do departamento.</p></div>`);return}
+  const bAc=(VL.prev&&info.aceite_feito===false)?'<div class="note warn">Esta pessoa ainda não aceitou o termo. Ela só verá estas escalas depois do aceite.</div>':'';
   if(info.aceite_pendente&&VL.prev){draw('<div class="note warn">Esta pessoa ainda não aceitou o termo de uso de dados, então a gestão não vê as escalas dela.</div>');return}
   if(info.aceite_pendente){
     draw(`<div class="card"><h2>Olá, ${esc(info.nome)}!</h2>
@@ -125,7 +127,7 @@ async function viewLink(token,op={}){
     <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
   const {ini:sI,fim:sF}=semanaRef(),EL=info.escalas||[],naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
-  draw(`${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
+  draw(`${bAc}${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
     <div class="card"><h3>Esta semana <span class="help">(${fSem(sI)})</span></h3>${mk(naSem,'<p class="muted">Você não está escalado(a) nesta semana.</p>')}</div>${depois.length?`<div class="card"><h3>Próximas escalas</h3>${mk(depois,'')}</div>`:''}${trocasHTML(info)}
     <div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
       <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>${dispHTML(info)}`,adm);if(op.msg)window.scrollTo(0,0);
@@ -935,7 +937,7 @@ const ROT_ULT={mensagem_enviada:'Mensagem enviada',ligou_sem_atender:'Ligou, nã
 
 /* Minhas escalas: reaproveita a tela do link pessoal, dentro do menu */
 async function vMinhas(pessoaPrev){
-  const box=$('#v');VL.box=box;VL.prev=!!pessoaPrev;
+  const box=$('#v');VL.box=box;VL.prev=!!pessoaPrev;VL.pessoa=pessoaPrev||null;
   let token=null;
   if(pessoaPrev){const p=S.pessoas.find(x=>x.id===pessoaPrev);token=p&&p.link_token}
   else{const r=await db.rpc('minha_token');if(r.error)return box.innerHTML=`<div class="note bad">Estas telas precisam da migração 011. Rode o arquivo <b>011_telas_ministro_integrante.sql</b> no SQL Editor do Supabase.</div>`;token=r.data}
