@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.2 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.3 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -715,7 +715,7 @@ async function vPendencias(){
       <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
       <div class="acts" style="gap:6px">${w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
       <button class="sm pr" data-r="confirmou">Confirmou</button><button class="sm pr" data-r="nao_pode">Não pode</button><button class="sm pr" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
-  $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.</div>
+  $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.<div class="help" style="margin-top:6px">Antes de enviar, confira se o WhatsApp aberto neste aparelho é o <b>do departamento</b>: é nele que a resposta vai chegar.</div></div>
     ${temRod?rodizioHTML(secs,semanas,s0,h,co.data&&co.data.valor):'<div class="note warn">O rodízio das secretárias precisa da migração 010. Rode o arquivo <b>010_rodizio_secretarias.sql</b> no SQL Editor do Supabase.</div>'}
     <div class="card"><label class="f">Mostrar<select id="pf">${opts}</select></label>
     <h3 style="margin-top:10px">${itens.length?itens.length+' pendente'+(itens.length>1?'s':''):'Nenhuma pendência'}</h3>
