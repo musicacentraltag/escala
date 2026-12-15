@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.1 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.2 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -765,7 +765,7 @@ function ligaRodizio(secs,semanas,h,salva){
 }
 function msgPendente(i){
   const nome=i.p.nome.split(' ')[0],papel=i.papel==='Ministro(a)'?'como ministro(a) da '+i.q.equipe:'na '+i.q.equipe;
-  let t=`A paz do Senhor, ${nome}! Aqui é do Departamento de Música da IASD Central de Taguatinga. Você está escalado(a) ${papel} no ${i.q.culto} de ${fdl(i.q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`;
+  let t=`Tudo bem, ${nome}? Aqui é do Departamento de Música da IASD Central de Taguatinga. Você está escalado(a) ${papel} no ${i.q.culto} de ${fdl(i.q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`;
   if(S.envio&&S.papel==='admin'&&i.p.link_token)t+=`\nSe preferir, confirme pelo seu link: ${base}#/p/${i.p.link_token}`;
   return t}
 
@@ -946,7 +946,7 @@ async function vMinhas(pessoaPrev){
 
 /* Minha equipe: o(a) ministro(a) acompanha e cobra a própria equipe */
 function msgMinistro(q,m){const n=prim(m.nome);
-  return `A paz do Senhor, ${n}! Aqui é ${prim(q.ministro||'o(a) ministro(a)')}, ministro(a) da ${q.equipe}. Você está escalado(a) no ${q.culto} de ${fdl(q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`}
+  return `Tudo bem, ${n}? Aqui é ${prim(q.ministro||'o(a) ministro(a)')}, ministro(a) da ${q.equipe}. Você está escalado(a) no ${q.culto} de ${fdl(q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`}
 async function vMinhaEquipe(pessoaPrev){
   const box=$('#v'),prev=!!pessoaPrev;
   const r=await db.rpc('ministro_semana',{p_pessoa:pessoaPrev||null});
