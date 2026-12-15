@@ -96,7 +96,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.4.1 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.5.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -651,48 +651,93 @@ function sugestaoContato(dias,cs){
   if(ult>=2)return [dias<=3?'Lembrar e ligar':'Lembrar',dias<=3?'bad':'warn'];
   return [lig?'Tentar de novo':'Aguardando','']
 }
+const semanaDe=s=>addDias(s,-((dt(s).getDay()+1)%7));          // sábado que abre a semana (sáb a quarta)
+const fSem=s=>`${fdl(s)} a ${fdl(addDias(s,4))}`;
+const ORDEM_PREF=['sandra','deuzamar','isabela'];
 async function vPendencias(){
-  const h=hoje(),fim=addDias(h,28);
-  const [e,c,se]=await Promise.all([
+  const h=hoje(),fim=addDias(h,28),s0=semanaDe(h);
+  const [e,c,sl,sw,co]=await Promise.all([
     db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data').order('id'),
     db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
-    db.from('secretaria_equipes').select('perfil_id,grupo')]);
+    db.rpc('secretarias_lista'),
+    db.from('secretaria_semanas').select('semana,perfil_id,original_perfil_id').gte('semana',s0).lte('semana',addDias(h,84)).order('semana'),
+    S.papel==='admin'?db.from('config').select('valor').eq('chave','secretarias_ordem').maybeSingle():Promise.resolve({data:null})]);
   if(e.error)throw e.error;
-  if(c.error||se.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
-  const minhas=new Set((se.data||[]).filter(x=>x.perfil_id===S.uid).map(x=>x.grupo));
-  const sec=S.papel==='secretaria',temDiv=minhas.size>0;
-  const filtro=window.__pendFiltro||(sec&&temDiv?'minhas':'todas');
-  const eqSel=filtro==='minhas'?[...minhas]:(filtro==='todas'?null:[filtro]);
+  if(c.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
+  const temRod=!sl.error&&!sw.error;
+  const secs=temRod?(sl.data||[]):[],semanas=temRod?(sw.data||[]):[];
+  const nomeS=id=>(secs.find(x=>x.id===id)||{}).nome||'?';
+  const donaDe=new Map(semanas.map(x=>[x.semana,x.perfil_id]));
+  const sec=S.papel==='secretaria',temMinhas=semanas.some(x=>x.perfil_id===S.uid);
+  const filtro=window.__pendFiltro||(sec&&temMinhas?'minhas':'todas');
   const contatos={};(c.data||[]).forEach(x=>{(contatos[x.equipe_id+'|'+x.pessoa_id]=contatos[x.equipe_id+'|'+x.pessoa_id]||[]).push(x)});
   const itens=[];
   (e.data||[]).forEach(q=>{
-    if(eqSel&&!eqSel.includes(q.equipe))return;
-    const add=(pid,papel,conf)=>{if(conf!=='pendente'||!pid)return;const p=S.pessoas.find(x=>x.id===pid);if(!p)return;itens.push({q,p,papel,cs:contatos[q.id+'|'+pid]||[],dias:Math.round((dt(q.data)-dt(h))/86400000)})};
+    const dono=donaDe.get(semanaDe(q.data));
+    if(filtro==='minhas'&&dono!==S.uid)return;
+    if(filtro!=='minhas'&&filtro!=='todas'&&q.equipe!==filtro)return;
+    const add=(pid,papel,conf)=>{if(conf!=='pendente'||!pid)return;const p=S.pessoas.find(x=>x.id===pid);if(!p)return;itens.push({q,p,papel,dono,cs:contatos[q.id+'|'+pid]||[],dias:Math.round((dt(q.data)-dt(h))/86400000)})};
     add(q.ministro_id,'Ministro(a)',q.ministro_confirmacao);
     (q.equipe_membros||[]).forEach(m=>add(m.pessoa_id,(S.pessoas.find(x=>x.id===m.pessoa_id)||{}).naipe||'Integrante',m.confirmacao));
   });
   const ordem={'Ligar':0,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
   itens.forEach(i=>i.sug=sugestaoContato(i.dias,i.cs));
   itens.sort((x,y)=>(ordem[x.sug[0]]-ordem[y.sug[0]])||x.q.data.localeCompare(y.q.data)||x.p.nome.localeCompare(y.p.nome));
-  const opts=`<option value="todas" ${filtro==='todas'?'selected':''}>Todas as equipes</option>${sec&&temDiv?`<option value="minhas" ${filtro==='minhas'?'selected':''}>Só as minhas equipes (${[...minhas].sort().join(', ')})</option>`:''}${S.G.map(g=>`<option value="${esc(g.nome)}" ${filtro===g.nome?'selected':''}>${esc(g.nome)}</option>`).join('')}`;
+  const opts=`<option value="todas" ${filtro==='todas'?'selected':''}>Todas as semanas e equipes</option>${temRod?`<option value="minhas" ${filtro==='minhas'?'selected':''}>Só as minhas semanas</option>`:''}${S.G.map(g=>`<option value="${esc(g.nome)}" ${filtro===g.nome?'selected':''}>${esc(g.nome)}</option>`).join('')}`;
   const linha=i=>{
     const {q,p}=i,ult=i.cs[0],w=zap(p.whatsapp||p.telefone,msgPendente(i));
     return `<div class="row pd" data-eq="${q.id}" data-p="${p.id}"><div><b>${esc(p.nome)}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>
-      <div class="help">${esc(i.papel)} · ${esc(q.equipe)} · ${fdl(q.data)} (${esc(q.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}</div>
+      <div class="help">${esc(i.papel)} · ${esc(q.equipe)} · ${fdl(q.data)} (${esc(q.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}${i.dono&&filtro!=='minhas'?' · semana de '+esc(nomeS(i.dono)):''}</div>
       <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
       <div class="acts" style="gap:6px">${w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
       <button class="sm pr" data-r="confirmou">Confirmou</button><button class="sm pr" data-r="nao_pode">Não pode</button><button class="sm pr" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
   $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.</div>
-    <div class="card"><label class="f">Equipes<select id="pf">${opts}</select></label>
+    ${temRod?rodizioHTML(secs,semanas,s0,h,co.data&&co.data.valor):'<div class="note warn">O rodízio das secretárias precisa da migração 010. Rode o arquivo <b>010_rodizio_secretarias.sql</b> no SQL Editor do Supabase.</div>'}
+    <div class="card"><label class="f">Mostrar<select id="pf">${opts}</select></label>
     <h3 style="margin-top:10px">${itens.length?itens.length+' pendente'+(itens.length>1?'s':''):'Nenhuma pendência'}</h3>
-    ${itens.length?itens.map(linha).join(''):'<p class="help">Tudo confirmado nas equipes selecionadas.</p>'}</div>
-    ${sec&&!temDiv?'<div class="note warn">A gestão ainda não definiu quais equipes são suas. Enquanto isso você vê todas.</div>':''}`;
+    ${itens.length?itens.map(linha).join(''):'<p class="help">Tudo confirmado no que está selecionado.</p>'}</div>`;
   $('#pf').onchange=()=>{window.__pendFiltro=$('#pf').value;vPendencias()};
+  if(temRod)ligaRodizio(secs,semanas,h,co.data&&co.data.valor);
   const reg=async(row,res,mot)=>{const r=await db.rpc('escala_contato_registrar',{p_equipe:+row.dataset.eq,p_pessoa:+row.dataset.p,p_resultado:res,p_motivo:mot||null});if(r.error)return erro(r.error);toast(res==='confirmou'?'Confirmação registrada.':res==='nao_pode'?'Recusa registrada.':'Contato registrado.');vPendencias()};
   document.querySelectorAll('.pwa').forEach(a=>a.addEventListener('click',()=>{const row=a.closest('.pd');setTimeout(()=>reg(row,'mensagem_enviada'),600)}));
   document.querySelectorAll('.pr').forEach(b=>b.onclick=()=>{const row=b.closest('.pd'),r=b.dataset.r;
     if(r==='nao_pode'){modal(`<h3>Não pode</h3><p class="help">Motivo (opcional):</p><input id="mt" maxlength="120" style="width:100%" placeholder="Ex.: viagem, saúde, trabalho"><div class="acts" style="margin-top:12px"><button class="primary" id="ok">Registrar</button><button id="x">Cancelar</button></div>`);$('#x').onclick=fechaModal;$('#ok').onclick=()=>{const m=$('#mt').value;fechaModal();reg(row,'nao_pode',m)};return}
     reg(row,r)});
+}
+/* ---------- Rodízio das secretárias (semana = sábado a quarta) ---------- */
+function ordemSecretarias(secs,salva){
+  const ids=Array.isArray(salva)?salva.filter(id=>secs.some(s=>s.id===id)):[];
+  const resto=secs.filter(s=>!ids.includes(s.id)).sort((x,y)=>{const f=n=>{const i=ORDEM_PREF.findIndex(p=>n.toLowerCase().startsWith(p));return i<0?99:i};return f(x.nome)-f(y.nome)||x.nome.localeCompare(y.nome)});
+  return [...ids,...resto.map(s=>s.id)]}
+function rodizioHTML(secs,semanas,s0,h,salva){
+  const nomeS=id=>(secs.find(x=>x.id===id)||{}).nome||'?',adm=S.papel==='admin';
+  const atual=semanas.find(x=>x.semana===s0),minhas=semanas.filter(x=>x.perfil_id===S.uid&&x.semana>=s0);
+  const lista=(adm?semanas:minhas).slice(0,adm?12:8);
+  const outras=id=>secs.filter(x=>x.id!==id).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  const linha=w=>`<div class="row rw" data-s="${w.semana}"><div><b>${fSem(w.semana)}</b>${w.semana===s0?' <span class="pill ok">esta semana</span>':''}<div class="help">${esc(nomeS(w.perfil_id))}${w.original_perfil_id?' · trocada, era de '+esc(nomeS(w.original_perfil_id)):''}</div></div>
+    ${(adm||w.perfil_id===S.uid)&&secs.length>1?`<div class="acts" style="gap:6px"><select class="rp"><option value="">Passar para…</option>${outras(w.perfil_id)}</select><button class="sm rpb" type="button">Passar a semana</button></div>`:''}</div>`;
+  const ordem=ordemSecretarias(secs,salva),nIni=new Date(dt(h)).getDay();
+  let sab=h;while(dt(sab).getDay()!==6)sab=addDias(sab,1);
+  const cfg=adm?`<h4 style="margin:14px 0 6px">Ordem do rodízio</h4><div id="ord">${ordem.map((id,k)=>`<div class="row" data-id="${id}"><div><b>${k+1}.</b> ${esc(nomeS(id))}</div><div class="acts"><button class="sm ou" type="button" ${k===0?'disabled':''}>↑</button><button class="sm od" type="button" ${k===ordem.length-1?'disabled':''}>↓</button></div></div>`).join('')}</div>
+    <div class="grid2" style="margin-top:10px"><label class="f">Gerar de<input type="date" id="gi" value="${sab}"></label><label class="f">até<input type="date" id="gf" value="${addDias(sab,77)}"></label>
+    <label class="f">Começa com<select id="gs">${ordem.map((id,k)=>`<option value="${k}">${esc(nomeS(id))}</option>`).join('')}</select></label></div>
+    <div class="acts" style="margin-top:8px"><button class="primary sm" id="gg" type="button">Gerar rodízio</button></div>
+    <p class="help">Semanas que já têm responsável não são alteradas. Para mudar uma semana, use "Passar a semana".</p>`:'';
+  return `<details class="card" id="rod" ${semanas.length&&!window.__rodAberto?'':'open'}><summary style="cursor:pointer"><b>Rodízio das secretárias</b> <span class="help">· ${atual?'esta semana: '+esc(nomeS(atual.perfil_id)):'sem responsável definida para esta semana'}</span></summary>
+    <p class="help" style="margin-top:8px">${adm?'Cada semana (sábado a quarta) fica com uma secretária, na ordem abaixo. Qualquer uma pode passar a sua semana para outra.':'Estas são as suas próximas semanas. Se não puder, passe para outra secretária.'}</p>
+    ${lista.length?lista.map(linha).join(''):`<p class="help">${adm?'Ainda não há rodízio. Use "Gerar rodízio" abaixo.':'Você ainda não tem semanas definidas.'}</p>`}${cfg}</details>`}
+function ligaRodizio(secs,semanas,h,salva){
+  const rd=$('#rod');if(rd)rd.addEventListener('toggle',()=>{window.__rodAberto=rd.open});
+  document.querySelectorAll('#rod .rpb').forEach(b=>b.onclick=async()=>{
+    const row=b.closest('.rw'),para=row.querySelector('.rp').value;if(!para)return toast('Escolha para quem passar.');
+    const r=await db.rpc('secretaria_passar_semana',{p_semana:row.dataset.s,p_para:para});if(r.error)return erro(r.error);toast('Semana passada.');vPendencias()});
+  const box=$('#ord');if(!box)return;
+  let ordem=ordemSecretarias(secs,salva);
+  const salvar=async()=>{const r=await db.from('config').upsert({chave:'secretarias_ordem',valor:ordem});if(r.error)return erro(r.error);window.__pendRod=1;vPendencias()};
+  box.querySelectorAll('.ou,.od').forEach(b=>b.onclick=()=>{const id=b.closest('.row').dataset.id,k=ordem.indexOf(id),d=b.classList.contains('ou')?-1:1;[ordem[k],ordem[k+d]]=[ordem[k+d],ordem[k]];salvar()});
+  $('#gg').onclick=async()=>{const ini=$('#gi').value,fim=$('#gf').value;if(!ini||!fim||fim<ini)return toast('Confira as datas.');
+    const r=await db.rpc('secretaria_gerar_rodizio',{p_ini:ini,p_fim:fim,p_ordem:ordem,p_inicio:+$('#gs').value});if(r.error)return erro(r.error);
+    toast(r.data?r.data+' semana'+(r.data>1?'s':'')+' criada'+(r.data>1?'s':'')+'.':'Nenhuma semana nova: já havia responsável.');vPendencias()};
 }
 function msgPendente(i){
   const nome=i.p.nome.split(' ')[0],papel=i.papel==='Ministro(a)'?'como ministro(a) da '+i.q.equipe:'na '+i.q.equipe;
@@ -743,7 +788,6 @@ async function vEquipes(){
     const d=await db.from('grupo_membros').delete().eq('grupo',nome);if(d.error)return erro(d.error);
     if(sel.length){const r=await db.from('grupo_membros').insert(sel.map(p=>({grupo:nome,pessoa_id:p})));if(r.error)return erro(r.error)}
     toast(nome+' salva.');await carregaBase(S.uid);vEquipes()});
-  const sh=await secretariasHTML();if(sh){$('#v').insertAdjacentHTML('beforeend',sh);ligaSecretarias()}
 }
 
 /* texto do termo: "# título", "## subtítulo", "- item", "**negrito**", "---" */
