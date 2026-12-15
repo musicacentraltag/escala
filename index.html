@@ -79,6 +79,8 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);m
   #printdoc .pf{position:absolute;left:14mm;right:14mm;bottom:8mm;display:flex;justify-content:space-between;gap:16px;font-size:10px;color:#555}
 }
 .chk.sel{background:var(--ok-soft);border-radius:6px;padding:2px 6px}
+
+.vercomo{display:flex;align-items:center;gap:8px;margin-bottom:10px}.vercomo label{font-size:13px;color:var(--muted);font-weight:600}.vercomo select{max-width:240px}.previa button:not(.keep),.previa select,.previa input,.previa textarea,.previa a.btn{pointer-events:none;opacity:.55}
 </style>
 </head>
 <body>
@@ -96,16 +98,18 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.5.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
 async function viewLink(token,op={}){
+  const draw=(h,a)=>{if(VL.box)VL.box.innerHTML=h;else app.innerHTML=shell(h,a)};
   const {data:info,error}=await db.rpc('link_info',{p_token:token});
-  if(error){app.innerHTML=shell(`<div class="note bad">Não consegui carregar agora. Tente de novo em instantes.</div>`);return}
-  if(!info){app.innerHTML=shell(`<div class="card"><h2>Link não encontrado</h2><p class="muted">Este link não é válido ou foi desativado. Peça um novo à gestão do departamento.</p></div>`);return}
+  if(error){draw(`<div class="note bad">Não consegui carregar agora. Tente de novo em instantes.</div>`);return}
+  if(!info){draw(`<div class="card"><h2>Link não encontrado</h2><p class="muted">Este link não é válido ou foi desativado. Peça um novo à gestão do departamento.</p></div>`);return}
+  if(info.aceite_pendente&&VL.prev){draw('<div class="note warn">Esta pessoa ainda não aceitou o termo de uso de dados, então a gestão não vê as escalas dela.</div>');return}
   if(info.aceite_pendente){
-    app.innerHTML=shell(`<div class="card"><h2>Olá, ${esc(info.nome)}!</h2>
+    draw(`<div class="card"><h2>Olá, ${esc(info.nome)}!</h2>
       <p>Antes de começar, leia como o Departamento de Música usa os seus dados.</p>
       <div class="termo">${termoHTML(info.termo_texto)}</div>
       <label class="chk"><input type="checkbox" id="ac1"><span>Li e concordo com o uso dos meus dados para organizar as escalas.</span></label>
@@ -116,12 +120,13 @@ async function viewLink(token,op={}){
     return}
   let adm='';try{const {data:{session}}=await db.auth.getSession();if(session){const pf=await db.from('perfis').select('papel,ativo').eq('id',session.user.id).maybeSingle();if(pf.data&&pf.data.ativo&&pf.data.papel==='admin')adm=`<a class="btn sm" href="${base}#/painel" style="text-decoration:none">Painel da gestão</a>`}}catch(e){}
   const est={pendente:['Falta confirmar','warn'],confirmado:['Confirmado','ok'],recusou:['Não posso','bad']};
-  const esc_=(info.escalas||[]).map(e=>`<div class="row${e.confirmacao==='confirmado'?' conf':e.confirmacao==='recusou'?' rec':''}"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
+  const mk=(L,vz)=>L.map(e=>`<div class="row${e.confirmacao==='confirmado'?' conf':e.confirmacao==='recusou'?' rec':''}"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
-    <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||'<p class="muted">Você não tem escalas futuras.</p>';
+    <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
+  const {ini:sI,fim:sF}=semanaRef(),EL=info.escalas||[],naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
-  app.innerHTML=shell(`${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
-    <div class="card"><h3>Minhas próximas escalas</h3>${esc_}</div>${trocasHTML(info)}
+  draw(`${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
+    <div class="card"><h3>Esta semana <span class="help">(${fSem(sI)})</span></h3>${mk(naSem,'<p class="muted">Você não está escalado(a) nesta semana.</p>')}</div>${depois.length?`<div class="card"><h3>Próximas escalas</h3>${mk(depois,'')}</div>`:''}${trocasHTML(info)}
     <div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
       <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>${dispHTML(info)}`,adm);if(op.msg)window.scrollTo(0,0);
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_confirmar',{p_token:token,p_equipe:+b.dataset.c,p_estado:b.dataset.v});if(error)return erro(error);viewLink(token,{msg:b.dataset.v==='confirmado'?'Presença confirmada. Obrigado!':'Registrado: você não poderá nesta escala. A gestão vai ver o seu aviso.',warn:b.dataset.v!=='confirmado'})});
@@ -144,15 +149,32 @@ async function viewGestao(){
   const sair=()=>{$('#sair').onclick=async()=>{await db.auth.signOut();location.hash='';location.reload()}};
   if(error||!perfil){app.innerHTML=shell(`<div class="note bad">Não consegui carregar o seu perfil. ${esc(error?.message||'')}</div>`,out);sair();return}
   if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
-  if(!['admin','secretaria'].includes(perfil.papel)){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
-  fechaModal();
-  const mt=location.hash.match(/^#\/(painel|pendencias|calendario|montar|pessoas|convidados|equipes|termo)(?:\/(\d{4}-\d{2}))?/)||[];
-  const sec=perfil.papel==='secretaria';S.papel=perfil.papel;const tab=sec?'pendencias':(mt[1]||'painel'),ym=mt[2]||'';
-  const abas=sec?[['pendencias','Pendências']]:[['painel','Painel'],['pendencias','Pendências'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['termo','Termo']];
+  if(!['admin','secretaria','ministro_equipe','integrante'].includes(perfil.papel)){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
+  fechaModal();VL.box=null;VL.prev=false;
+  const mt=location.hash.match(/^#\/(painel|pendencias|calendario|montar|pessoas|convidados|equipes|acessos|termo|minhas|minhaequipe)(?:\/(\d{4}-\d{2}))?/)||[];
+  const real=perfil.papel,ehAdm=real==='admin',ver=ehAdm?(window.__ver||''):'',prev=ehAdm&&ver!=='';
+  const papelVis=prev?({secretaria:'secretaria',ministro:'ministro_equipe',integrante:'integrante'})[ver]:real;
+  S.papel=(prev&&ver!=='secretaria')?'admin':(prev?'secretaria':real);
+  const ABAS={admin:[['painel','Painel'],['pendencias','Pendências'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['acessos','Acessos'],['termo','Termo']],
+    secretaria:[['pendencias','Pendências']],ministro_equipe:[['minhaequipe','Minha equipe'],['minhas','Minhas escalas']],integrante:[['minhas','Minhas escalas']]};
+  const abas=ABAS[papelVis]||ABAS.integrante,tab=abas.some(a=>a[0]===mt[1])?mt[1]:abas[0][0],ym=mt[2]||'';
   const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
-  app.innerHTML=shell(tabs+'<div id="v"><p class="muted">Carregando…</p></div>',out);sair();
-  try{await carregaBase(session.user.id);
-    await ({painel:vPainel,pendencias:vPendencias,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,termo:vTermo})[tab]()}
+  const vc=ehAdm?`<div class="vercomo noprint"><label for="vc">Ver como</label><select id="vc"><option value="">Gestão (todas as abas)</option><option value="secretaria"${ver==='secretaria'?' selected':''}>Secretária</option><option value="ministro"${ver==='ministro'?' selected':''}>Ministro da equipe</option><option value="integrante"${ver==='integrante'?' selected':''}>Integrante</option><option disabled>Pastor (em breve)</option></select><span id="vcp"></span></div>${prev?'<div class="note warn noprint">Você está <b>só visualizando</b> esta tela. Os botões ficam desativados aqui. Para agir, volte para "Gestão".</div>':''}`:'';
+  app.innerHTML=shell(vc+tabs+'<div id="v"'+(prev?' class="previa"':'')+'><p class="muted">Carregando…</p></div>',out);sair();
+  if(ehAdm)$('#vc').onchange=e=>{window.__ver=e.target.value;const alvo={secretaria:'#/pendencias',ministro:'#/minhaequipe',integrante:'#/minhas','':'#/painel'}[e.target.value];if(location.hash!==alvo)location.hash=alvo;else rota()};
+  try{
+    if(papelVis==='ministro_equipe'||papelVis==='integrante'){
+      if(!prev){S.uid=session.user.id;S.pessoas=[];S.G=[]}else await carregaBase(session.user.id);
+      let pp=null;
+      if(prev){
+        const lista=S.pessoas.filter(x=>ver==='ministro'?(/^Minist/.test(x.funcao)||S.G.some(g=>g.min===x.id)):true);
+        if(!lista.some(x=>x.id===window.__verP))window.__verP=(lista[0]||{}).id;pp=window.__verP;
+        $('#vcp').innerHTML=lista.length?`<select id="vp" aria-label="Pessoa">${lista.map(x=>opt(x.id,x.nome,pp)).join('')}</select>`:'';
+        const vp=$('#vp');if(vp)vp.onchange=()=>{window.__verP=+vp.value;rota()};
+        if(!pp)return $('#v').innerHTML='<div class="note">Não há ninguém para visualizar neste papel.</div>'}
+      await ({minhas:()=>vMinhas(pp),minhaequipe:()=>vMinhaEquipe(pp)})[tab]();return}
+    await carregaBase(session.user.id);
+    await ({painel:vPainel,pendencias:vPendencias,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,acessos:vAcessos,termo:vTermo})[tab]()}
   catch(e){$('#v').innerHTML=`<div class="note bad">Não foi possível carregar: ${esc(e.message||e)}</div>`}
 }
 /* ===== Funções puras (sem tela): datas, rodízio de equipes e de direção ===== */
@@ -901,6 +923,81 @@ function ligaTrocas(token,info){
     const r=await db.rpc('link_troca_cancelar',{p_token:token,p_troca:+b.dataset.trCancel});if(r.error)return erro(r.error);volta('Pedido cancelado.')});
   const de=document.getElementById('dispenv');
   if(de)de.onclick=async()=>{const r=await db.rpc('link_disponibilidade_enviar',{p_token:token,p_mes:String(info.pedido_mensal.mes).slice(0,10)});if(r.error)return erro(r.error);volta('Disponibilidade enviada. Obrigado!')};
+}
+
+/* ============ v0.7.0 · telas do ministro e do integrante · Acessos ============ */
+const VL={box:null,prev:false};
+/* semana de referência: sábado a quarta; de quinta a sexta já mostra a próxima semana */
+function semanaRef(){const t=hoje(),d=dt(t).getDay(),ini=(d===4||d===5)?addDias(t,d===4?2:1):semanaDe(t);return {ini,fim:addDias(ini,4)}}
+const PAPEIS={admin:'Gestão (admin)',secretaria:'Secretária',ministro_equipe:'Ministro(a) de equipe',integrante:'Integrante',cerimonial:'Cerimonial',som:'Som',multimidia:'Multimídia',transmissao:'Transmissão',audiovisual:'Audiovisual',anciao:'Ancião',pastor:'Pastor'};
+const ST_CONF={pendente:['Falta confirmar','warn'],confirmado:['Confirmado','ok'],recusou:['Não pode','bad']};
+const ROT_ULT={mensagem_enviada:'Mensagem enviada',ligou_sem_atender:'Ligou, não atendeu',confirmou:'Confirmou',nao_pode:'Disse que não pode',outro:'Contato'};
+
+/* Minhas escalas: reaproveita a tela do link pessoal, dentro do menu */
+async function vMinhas(pessoaPrev){
+  const box=$('#v');VL.box=box;VL.prev=!!pessoaPrev;
+  let token=null;
+  if(pessoaPrev){const p=S.pessoas.find(x=>x.id===pessoaPrev);token=p&&p.link_token}
+  else{const r=await db.rpc('minha_token');if(r.error)return box.innerHTML=`<div class="note bad">Estas telas precisam da migração 011. Rode o arquivo <b>011_telas_ministro_integrante.sql</b> no SQL Editor do Supabase.</div>`;token=r.data}
+  if(!token)return box.innerHTML=`<div class="note warn">O seu login ainda não está ligado ao seu cadastro de pessoa. Avise a gestão do departamento para ligar o seu Gmail ao seu nome (aba Acessos).</div>`;
+  await viewLink(token)}
+
+/* Minha equipe: o(a) ministro(a) acompanha e cobra a própria equipe */
+function msgMinistro(q,m){const n=prim(m.nome);
+  return `A paz do Senhor, ${n}! Aqui é ${prim(q.ministro||'o(a) ministro(a)')}, ministro(a) da ${q.equipe}. Você está escalado(a) no ${q.culto} de ${fdl(q.data)}. Pode me confirmar se consegue participar? Responda "Confirmo" ou "Não posso". Obrigado!`}
+async function vMinhaEquipe(pessoaPrev){
+  const box=$('#v'),prev=!!pessoaPrev;
+  const r=await db.rpc('ministro_semana',{p_pessoa:pessoaPrev||null});
+  if(r.error)return box.innerHTML=`<div class="note bad">Esta tela precisa da migração 011. Rode o arquivo <b>011_telas_ministro_integrante.sql</b> no SQL Editor do Supabase.</div>`;
+  const d=r.data||{};
+  if(d.sem_pessoa)return box.innerHTML=`<div class="note warn">O seu login ainda não está ligado ao seu cadastro de pessoa. Avise a gestão (aba Acessos).</div>`;
+  if(d.aceite_pendente)return box.innerHTML=`<div class="note warn">Antes de usar esta tela, leia e aceite o termo em <a href="#/minhas">Minhas escalas</a>.</div>`;
+  const eqs=d.equipes||[];
+  if(!eqs.length)return box.innerHTML=`<div class="card"><h3>Minha equipe</h3><p class="muted">Você não é ministro(a) de nenhuma escala nos próximos 28 dias.</p></div>`;
+  const {ini,fim}=semanaRef(),h=hoje();
+  const dias=q=>Math.round((dt(q.data)-dt(h))/86400000);
+  const linha=(q,m)=>{const st=ST_CONF[m.confirmacao]||['',''],u=m.ultimo,w=zap(m.contato,msgMinistro(q,m)),pend=m.confirmacao==='pendente';
+    const quando=u?(()=>{const n=diasAtras(u.em);return ROT_ULT[u.resultado]+' · há '+(n||'menos de 1')+(n?' dia'+(n>1?'s':''):' dia')+(u.motivo?' · '+esc(u.motivo):'')})():'Nenhum contato ainda';
+    return `<div class="row me" data-eq="${q.equipe_id}" data-p="${m.pessoa_id}"><div><b>${esc(m.nome)}</b> <span class="pill ${st[1]}">${st[0]}</span><div class="help">${esc(m.naipe||m.funcao||'')}${m.confirmacao!=='confirmado'?' · '+esc(quando):''}</div></div>
+      <div class="acts" style="gap:6px">${pend?`${w?`<a class="btn sm mwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}<button class="sm mr" data-r="confirmou">Confirmou</button><button class="sm mr" data-r="nao_pode">Não pode</button><button class="sm mr" data-r="ligou_sem_atender">Não atendeu</button>`:''}</div></div>`};
+  const card=q=>{const ms=q.membros||[],ok=ms.filter(m=>m.confirmacao==='confirmado').length,n=dias(q),st=ST_CONF[q.ministro_confirmacao]||['',''];
+    return `<div class="card"><h3>${fdl(q.data)} · ${esc(q.culto)} <span class="help">· ${esc(q.equipe)} · ${n===0?'hoje':n===1?'amanhã':'em '+n+' dias'}</span></h3>
+      <p class="help" style="margin:0 0 8px"><b>${ok} de ${ms.length}</b> integrantes confirmaram · a sua confirmação: <span class="pill ${st[1]}">${st[0]}</span> <span class="help">(confirme em <a href="#/minhas">Minhas escalas</a>)</span></p>
+      ${ms.map(m=>linha(q,m)).join('')||'<p class="muted">Esta escala ainda não tem integrantes.</p>'}</div>`};
+  const sem=eqs.filter(q=>q.data>=ini&&q.data<=fim),resto=eqs.filter(q=>!(q.data>=ini&&q.data<=fim));
+  box.innerHTML=`<div class="note">Você é o(a) ministro(a) destas escalas. Chame quem ainda não confirmou pelo WhatsApp e, quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. As secretárias veem o mesmo registro e não repetem o contato.</div>
+    <h3 style="margin:14px 0 6px">Esta semana <span class="help">(${fSem(ini)})</span></h3>${sem.map(card).join('')||'<p class="help">Você não tem escala nesta semana.</p>'}
+    ${resto.length?`<h3 style="margin:14px 0 6px">Próximas semanas</h3>${resto.map(card).join('')}`:''}`;
+  const reg=async(row,res,mot)=>{const x=await db.rpc('escala_contato_registrar',{p_equipe:+row.dataset.eq,p_pessoa:+row.dataset.p,p_resultado:res,p_motivo:mot||null});if(x.error)return erro(x.error);toast(res==='confirmou'?'Confirmação registrada.':res==='nao_pode'?'Recusa registrada.':'Contato registrado.');vMinhaEquipe(pessoaPrev)};
+  document.querySelectorAll('.mwa').forEach(a=>a.addEventListener('click',()=>{const row=a.closest('.me');setTimeout(()=>reg(row,'mensagem_enviada'),600)}));
+  document.querySelectorAll('.mr').forEach(b=>b.onclick=()=>{const row=b.closest('.me'),res=b.dataset.r;
+    if(res==='nao_pode'){modal(`<h3>Não pode</h3><p class="help">Motivo (opcional):</p><input id="mt" maxlength="120" style="width:100%" placeholder="Ex.: viagem, saúde, trabalho"><div class="acts" style="margin-top:12px"><button class="primary" id="ok">Registrar</button><button id="x">Cancelar</button></div>`);$('#x').onclick=fechaModal;$('#ok').onclick=()=>{const mot=$('#mt').value;fechaModal();reg(row,res,mot)};return}
+    reg(row,res)});
+}
+
+/* Acessos: liga o Gmail de cada pessoa ao cadastro e define o papel (sem SQL) */
+async function vAcessos(){
+  const [pf,ps]=await Promise.all([db.from('perfis').select('id,email,nome,papel,ativo,criado_em').order('criado_em',{ascending:false}),db.from('pessoas').select('id,nome,user_id,ativo').order('nome')]);
+  if(pf.error||ps.error)return $('#v').innerHTML=`<div class="note bad">${esc((pf.error||ps.error).message)}</div>`;
+  const pessoas=ps.data||[],vinc=id=>pessoas.find(x=>x.user_id===id);
+  const lista=[...(pf.data||[])].sort((a,b)=>(a.ativo-b.ativo)||0);
+  const linha=p=>{const v=vinc(p.id),eu=p.id===S.uid;
+    return `<div class="row ac" data-pf="${p.id}"><div style="min-width:0"><b>${esc(p.nome||p.email)}</b> ${p.ativo?'':'<span class="pill warn">aguardando liberação</span>'}${eu?' <span class="pill">você</span>':''}<div class="help" style="word-break:break-all">${esc(p.email)}</div></div>
+      <div class="acts" style="gap:6px;align-items:flex-end">
+        <label class="f" style="margin:0">Papel<select class="apap" ${eu?'disabled':''}>${Object.entries(PAPEIS).map(([k,n])=>opt(k,n,p.papel)).join('')}</select></label>
+        <label class="f" style="margin:0">Pessoa do cadastro<select class="apes"><option value="">— sem vínculo —</option>${pessoas.filter(x=>x.ativo&&(!x.user_id||x.user_id===p.id)).map(x=>opt(x.id,x.nome,v?v.id:'')).join('')}</select></label>
+        <label class="chk" style="margin:0"><input type="checkbox" class="aat" ${p.ativo?'checked':''} ${eu?'disabled':''}><span>Liberado</span></label>
+        <button class="sm primary asv" type="button">Salvar</button></div></div>`};
+  $('#v').innerHTML=`<div class="note">Quem entra pela primeira vez com o Google aparece aqui como <b>aguardando liberação</b>. Escolha o <b>papel</b>, ligue ao <b>nome do cadastro</b> (se for integrante ou ministro) e marque <b>Liberado</b>. Integrantes e ministros precisam estar ligados a um nome para ver as próprias escalas.</div>
+    <div class="card"><h3>Acessos por Google (${lista.length})</h3>${lista.map(linha).join('')||'<p class="muted">Ninguém entrou ainda.</p>'}</div>`;
+  document.querySelectorAll('.asv').forEach(b=>b.onclick=async()=>{
+    const row=b.closest('.ac'),id=row.dataset.pf,eu=id===S.uid;
+    const papel=row.querySelector('.apap').value,ativo=row.querySelector('.aat').checked,pes=row.querySelector('.apes').value;
+    b.disabled=true;
+    if(!eu){const u=await db.from('perfis').update({papel,ativo}).eq('id',id);if(u.error){b.disabled=false;return erro(u.error)}}
+    const a=await db.from('pessoas').update({user_id:null}).eq('user_id',id);if(a.error){b.disabled=false;return erro(a.error)}
+    if(pes){const c=await db.from('pessoas').update({user_id:id}).eq('id',+pes);if(c.error){b.disabled=false;return erro(c.error)}}
+    toast('Acesso salvo.');vAcessos()});
 }
 
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
