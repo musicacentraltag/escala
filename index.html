@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -317,7 +317,7 @@ function vozesHTML(an,n){
     :'<div class="help" style="margin-top:4px">Uma pessoa de cada voz.</div>';
   return `<div class="acts" style="gap:6px">${chips}</div>${msg}`}
 function equipeAvulsaModal(op){
-  const pes=S.pessoas.filter(x=>x.ativo!==false),mins=pes.filter(x=>/^Minist/.test(x.funcao)),vocais=pes.filter(x=>!/^Minist/.test(x.funcao));
+  const pes=S.pessoas.filter(x=>x.ativo!==false),mins=pes.filter(x=>/^Minist/.test(x.funcao)),vocais=pes.filter(x=>!/^Minist/.test(x.funcao)||VOZES.includes((x.naipe||'').trim()));const nv=x=>(x.naipe||'').trim();
   const bloq=op.bloq||new Set(),ocup=op.ocup||new Set();
   let min=(op.ini&&op.ini.min)||'';const mem=new Set((op.ini&&op.ini.mem)||[]);
   const marca=id=>bloq.has(id)?' <span class="pill warn">indisp.</span>':ocup.has(id)?' <span class="pill warn">em outra equipe hoje</span>':'';
@@ -328,9 +328,11 @@ function equipeAvulsaModal(op){
     <label class="f">1. Ministro(a)<select id="avm"><option value="">— escolha —</option>${mins.map(x=>`<option value="${x.id}" ${String(x.id)===String(min)?'selected':''}>${esc(x.nome)}${bloq.has(x.id)?' (indisponível)':ocup.has(x.id)?' (em outra equipe hoje)':''}</option>`).join('')}</select></label>
     <div id="avmw"></div>
     <h4 style="margin:12px 0 4px">2. Integrantes <span class="help" id="avc"></span></h4><div id="avz"></div>
-    ${VOZES.map(v=>secao(v,vocais.filter(x=>x.naipe===v))).join('')}${secao('Banda e outros',vocais.filter(x=>!VOZES.includes(x.naipe)))}
+    ${VOZES.map(v=>secao(v,vocais.filter(x=>nv(x)===v))).join('')}${secao('Banda e outros',vocais.filter(x=>!VOZES.includes(nv(x))))}
     <div class="acts" style="margin-top:14px"><button class="primary" id="avok">Usar esta equipe</button><button id="avx">Cancelar</button></div>`);
   const pinta=()=>{
+    if(min&&mem.has(+min)){mem.delete(+min);document.querySelectorAll('#modal .ai').forEach(i=>{if(+i.value===+min)i.checked=false})}
+    document.querySelectorAll('#modal .ai').forEach(i=>{const l=i.closest('label');i.disabled=!!min&&+i.value===+min;l.style.opacity=i.disabled?'.45':''});
     $('#avz').innerHTML=vozesHTML(analisaVozes([...mem],pes),mem.size);$('#avc').textContent='('+mem.size+')';
     $('#avmw').innerHTML=min&&bloq.has(+min)?'<div class="note warn" style="margin:6px 0 0">O(A) ministro(a) escolhido(a) marcou que não pode nesta data.</div>':(!min?'<div class="help">Sem ministro(a) por enquanto.</div>':'');
     document.querySelectorAll('#modal .ai').forEach(i=>i.closest('label').classList.toggle('sel',i.checked))};
@@ -554,9 +556,9 @@ async function vMontar(ym){
     const faltam=rows.filter(r=>!r.eqId&&!r.eq).length;
     $('#v').innerHTML=`<div class="acts noprint" style="justify-content:space-between;margin-bottom:10px"><div class="acts"><a class="btn sm" href="#/montar/${somaMes(ym,-1)}">◀</a><b style="font-size:18px;align-self:center">${esc(nomeMes(ym))}</b><a class="btn sm" href="#/montar/${somaMes(ym,1)}">▶</a></div>
       <div class="acts"><button id="su">Sugerir rodízio nas vazias</button><button id="ss">Preencher substitutos</button><button class="primary" id="sv">Salvar mês</button></div></div>
-      <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Para uma formação diferente das equipes A a H, escolha <b>➕ Equipe avulsa…</b> na linha. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).</div>
+      <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Para uma formação diferente das equipes A a H, escolha <b>➕ Equipe avulsa…</b> na linha. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).<br><b>Importante:</b> o que está marcado “não salvo ainda” só aparece para as pessoas depois de clicar em <b>Salvar mês</b>.</div>
       <div class="card" style="padding:6px 16px">${rows.map((r,i)=>`<div class="row mr ${r.sug||r.sugD?'sug':''}"><div style="min-width:150px"><b>${fdl(r.data)}</b><div class="help">${esc(CULTO_CURTO[r.culto]||r.culto)}</div></div>
-        <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}${r.avulsa?opt(r.avulsa.nome,r.avulsa.nome+' (avulsa)',r.eq):''}<option value="__avulsa">➕ Equipe avulsa…</option></select>${r.avulsa?`<button class="sm mav" type="button" data-i="${i}">Editar equipe avulsa</button>`:''}`}
+        <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}${r.avulsa?opt(r.avulsa.nome,r.avulsa.nome+' (avulsa)',r.eq):''}<option value="__avulsa">➕ Equipe avulsa…</option></select>${r.avulsa?`<button class="sm mav" type="button" data-i="${i}">Editar equipe avulsa</button>`:''}${r.avulsa?`<div class="help" style="flex-basis:100%">Ministro(a): <b>${esc(r.avulsa.min?nomeP(r.avulsa.min):'—')}</b> · Integrantes (${r.avulsa.mem.length}): ${esc(r.avulsa.mem.map(nomeP).join(', ')||'nenhum')}</div>`:''}${!r.eqId&&r.eq?'<span class="pill warn">não salvo ainda</span>':''}`}
         <select data-i="${i}" class="sd"><option value="">Direção…</option>${S.dirNomes.map(n=>opt(n,n,r.dir)).join('')}</select>${aviso(r)}
         ${subHTML(r,i)}${r.aps.length?`<span class="help">♪ ${esc(r.aps.map(nomeAp).join(', '))}</span>`:''}</div></div>`).join('')}</div>
       <p class="help">${faltam?`${faltam} culto${faltam>1?'s':''} ainda sem equipe.`:'Todos os cultos do mês têm equipe.'}</p>`;
