@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.7.3 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.8.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -126,15 +126,16 @@ async function viewLink(token,op={}){
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
     <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
   const {ini:sI,fim:sF}=semanaRef(),EL=info.escalas||[],naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
+  const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info);
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
   draw(`${bAc}${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
     <div class="card"><h3>Esta semana <span class="help">(${fSem(sI)})</span></h3>${mk(naSem,'<p class="muted">Você não está escalado(a) nesta semana.</p>')}</div>${depois.length?`<div class="card"><h3>Próximas escalas</h3>${mk(depois,'')}</div>`:''}${trocasHTML(info)}
-    <div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
+    ${recHTML}<div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
       <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>${dispHTML(info)}`,adm);if(op.msg)window.scrollTo(0,0);
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_confirmar',{p_token:token,p_equipe:+b.dataset.c,p_estado:b.dataset.v});if(error)return erro(error);viewLink(token,{msg:b.dataset.v==='confirmado'?'Presença confirmada. Obrigado!':'Registrado: você não poderá nesta escala. A gestão vai ver o seu aviso.',warn:b.dataset.v!=='confirmado'})});
   app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:b.dataset.rm,p_indisponivel:false});if(error)return erro(error);viewLink(token)});
-  $('#add').onclick=async()=>{const d=$('#nd').value;if(!d)return toast('Escolha uma data.');const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:d,p_indisponivel:true});if(error)return erro(error);viewLink(token,{msg:'Data marcada: a gestão vai ver que você não pode nesse dia.'})};
-  ligaTrocas(token,info);
+  $('#add').onclick=async()=>{const d=$('#nd').value;if(!d)return toast('Escolha uma data.');if(recs&&recs.includes(dt(d).getDay()))return toast('Esse dia da semana já está bloqueado em Dias da semana em que não posso.');const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:d,p_indisponivel:true});if(error)return erro(error);viewLink(token,{msg:'Data marcada: a gestão vai ver que você não pode nesse dia.'})};
+  ligaTrocas(token,info);ligaRecorrentes(token,recs);
 }
 
 /* ============ LOGIN + GESTÃO ============ */
@@ -256,13 +257,15 @@ async function carregaTokens(){
 
 async function carregaBase(uid){
   S.uid=uid;
-  const [p,g,gm,cv,cf]=await Promise.all([
+  const [p,g,gm,cv,cf,rcb]=await Promise.all([
     db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone').eq('ativo',true).order('nome'),
     db.from('grupos').select('nome,ministro_id').order('nome'),db.from('grupo_membros').select('grupo,pessoa_id'),
     db.from('convidados').select('*').order('nome'),
-    db.from('config').select('chave,valor').in('chave',['direcao_nomes','envio_links'])]);
+    db.from('config').select('chave,valor').in('chave',['direcao_nomes','envio_links']),
+    db.from('indisponibilidade_recorrente').select('pessoa_id,dia_semana')]);
   if(p.error)throw p.error;
   S.pessoas=p.data;
+  S.rec={};((!rcb.error&&rcb.data)||[]).forEach(x=>{(S.rec[x.pessoa_id]=S.rec[x.pessoa_id]||[]).push(x.dia_semana)});
   if(S.papel!=='secretaria'&&S.papel!=='ministro_equipe'){const tk=await carregaTokens();S.pessoas.forEach(x=>{x.link_token=tk[x.id]})}
   S.G=(g.error||gm.error)?[]:(g.data||[]).map(x=>({nome:x.nome,min:x.ministro_id,mem:(gm.data||[]).filter(y=>y.grupo===x.nome).map(y=>y.pessoa_id)}));
   S.temCv=!cv.error;S.cv=cv.error?[]:cv.data;
@@ -272,11 +275,12 @@ async function carregaBase(uid){
 }
 /* dados de um intervalo de datas */
 async function carregaPeriodo(ini,fim){
-  const [e,cd,ap,ind]=await Promise.all([
+  const [e,cd,ap,ind,rc]=await Promise.all([
     db.from('equipes').select('*, equipe_membros(pessoa_id,confirmacao)').gte('data',ini).lte('data',fim).order('data').order('id'),
     db.from('cultos_dia').select('*').gte('data',ini).lte('data',fim),
     S.temCv?db.from('apresentacoes').select('*').gte('data',ini).lte('data',fim).order('id'):Promise.resolve({data:[]}),
-    db.from('indisponibilidades').select('pessoa_id,data').gte('data',ini).lte('data',fim)]);
+    db.from('indisponibilidades').select('pessoa_id,data').gte('data',ini).lte('data',fim),
+    db.from('indisponibilidade_recorrente').select('pessoa_id,dia_semana')]);
   for(const r of [e,cd,ap,ind])if(r.error&&!(r===ap&&!S.temCv))throw r.error;
   const cultos={},get=(d,c)=>cultos[d+'|'+c]||(cultos[d+'|'+c]={k:d+'|'+c,data:d,culto:c,eq:[],dir:'',aps:[]});
   slotsPadrao(ini,fim).forEach(s=>get(s.data,s.culto));
@@ -284,6 +288,9 @@ async function carregaPeriodo(ini,fim){
   (cd.data||[]).forEach(x=>{get(x.data,x.culto).dir=x.direcao||''});
   (ap.data||[]).forEach(x=>get(x.data,x.culto).aps.push(x));
   const indMap={};(ind.data||[]).forEach(x=>{(indMap[x.data]||(indMap[x.data]=new Set())).add(x.pessoa_id)});
+  /* dias fixos da semana (migração 014): valem para todas as datas do período */
+  const recs=(!rc.error&&rc.data)||[];
+  if(recs.length)for(let d=ini;d<=fim;d=addDias(d,1)){const w=dt(d).getDay();recs.forEach(x=>{if(x.dia_semana===w)(indMap[d]||(indMap[d]=new Set())).add(x.pessoa_id)})}
   return {cultos:Object.values(cultos).sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:(a.culto<b.culto?-1:1)),indMap};
 }
 const nomeAp=a=>a.convidado_id?((S.cv.find(c=>c.id===a.convidado_id)||{}).nome||'?'):(a.descricao||'?');
@@ -1002,6 +1009,28 @@ async function vAcessos(){
     toast('Acesso salvo.');vAcessos()});
 }
 
+/* Dias fixos da semana em que a pessoa não pode (migração 014) */
+const DIAS_PLURAL=['domingos','segundas-feiras','terças-feiras','quartas-feiras','quintas-feiras','sextas-feiras','sábados'];
+const DIAS_CURTO=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+async function carregaRecorrentes(token){
+  const r=VL.prev&&VL.pessoa?await db.rpc('previa_recorrentes',{p_pessoa:VL.pessoa}):await db.rpc('link_recorrentes',{p_token:token});
+  return r.error?null:(r.data||[])}
+function recorrentesHTML(rec,info){
+  if(rec===null)return '';
+  const h=hoje(),prox=[];
+  if(rec.length)for(let i=0;i<60&&prox.length<4;i++){const d=addDias(h,i);if(rec.includes(dt(d).getDay()))prox.push(d)}
+  const conf=(info.escalas||[]).filter(e=>rec.includes(dt(e.data).getDay()));
+  return `<div class="card"><h3>Dias da semana em que não posso</h3>
+    <p class="help">Para quem não pode <b>sempre</b> no mesmo dia, como toda quarta ou todo domingo. Marque e pronto: esses dias passam a valer como indisponíveis em todas as datas futuras.</p>
+    <div class="acts" id="recd" style="gap:6px;margin:8px 0">${DIAS_CURTO.map((n,i)=>`<button type="button" class="sm rdia${rec.includes(i)?' primary':''}" data-dow="${i}" aria-pressed="${rec.includes(i)}">${n}</button>`).join('')}</div>
+    ${rec.length?`<p class="help" style="margin:0">Você marcou: <b>${rec.map(i=>(i===0||i===6?'todos os ':'todas as ')+DIAS_PLURAL[i]).join(', ')}</b>. Próximas datas bloqueadas: ${prox.map(d=>fd(d)).join(', ')}.</p>`:'<p class="help" style="margin:0">Nenhum dia fixo marcado.</p>'}
+    ${conf.length?`<div class="note warn" style="margin-top:8px">Atenção: você já está escalado(a) em ${conf.map(e=>fd(e.data)).join(', ')}. A marcação vale para as próximas escalas; para essas já definidas, use <b>Não posso</b> ou <b>Pedir troca</b>.</div>`:''}</div>`}
+function ligaRecorrentes(token,rec){
+  document.querySelectorAll('#recd .rdia').forEach(b=>b.onclick=async()=>{
+    const d=+b.dataset.dow,on=!rec.includes(d);
+    const r=await db.rpc('link_recorrente',{p_token:token,p_dia:d,p_ativo:on});if(r.error)return erro(r.error);
+    viewLink(token,{msg:on?'Marcado. Esse dia passa a valer como indisponível em todas as datas futuras.':'Dia fixo removido.'})})}
+
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
 async function vPessoas(){
@@ -1010,7 +1039,7 @@ async function vPessoas(){
   if(p.data){const tk=await carregaTokens();p.data.forEach(x=>{x.link_token=tk[x.id]})}
   const vmax=t.data?.[0]?.versao,ok=new Set((a.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
   const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
-    return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${equipeDe(x.id)?' · '+esc(equipeDe(x.id)):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
+    return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${equipeDe(x.id)?' · '+esc(equipeDe(x.id)):''}${(S.rec&&S.rec[x.id])?' · não pode: '+S.rec[x.id].slice().sort().map(i=>DIAS_CURTO[i]).join(', '):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
     <div class="acts"><span class="pill ${ok.has(x.id)?'ok':'warn'}">${ok.has(x.id)?'Aceite feito':'Aceite pendente'}</span>
     <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w&&S.envio?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
     <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
