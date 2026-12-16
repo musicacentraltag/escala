@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.9.1 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -231,6 +231,15 @@ function sugerirDirecao(rows,nomes){
   }
   return out;
 }
+/* Equipe avulsa: análise das vozes dos integrantes (o ministro não conta como voz).
+   Recomendação: uma pessoa de cada voz. Repetida ou ausente é só aviso, nunca bloqueio. */
+const VOZES=['Soprano','Contralto','Tenor','Baixo'];
+function analisaVozes(ids,pessoas){
+  const cont={};VOZES.forEach(v=>cont[v]=0);let outros=0;
+  for(const id of ids){const p=pessoas.find(x=>x.id===id);if(!p)continue;if(VOZES.includes(p.naipe))cont[p.naipe]++;else outros++}
+  const repetidas=VOZES.filter(v=>cont[v]>1),faltam=VOZES.filter(v=>cont[v]===0);
+  return {cont,repetidas,faltam,outros,completa:!repetidas.length&&!faltam.length}
+}
 
 /* ============ ÁREA DA GESTÃO (v0.2) ============ */
 const S={};
@@ -299,6 +308,41 @@ const apDot=e=>({confirmado:'🟢',a_confirmar:'🟡',aguardando:'🟡',recusou:
 /* ---------- janela de edição de um culto ---------- */
 function fechaModal(){const m=$('#modal');if(m)m.innerHTML=''}
 function modal(html){$('#modal').innerHTML=`<div class="ov"><div class="box">${html}</div></div>`;$('#modal .ov').onmousedown=e=>{if(e.target.classList.contains('ov'))fechaModal()}}
+/* ---------- Equipe avulsa: monta uma equipe fora das formações A a H ---------- */
+function vozesHTML(an,n){
+  const chips=VOZES.map(v=>{const c=an.cont[v];return `<span class="pill ${c===1?'ok':c>1?'warn':''}">${v} ${c===1?'✓':c>1?'×'+c:'—'}</span>`}).join(' ');
+  const msg=!n?'<div class="help" style="margin-top:4px">Escolha os integrantes. A recomendação é uma pessoa de cada voz.</div>'
+    :an.repetidas.length?`<div class="note warn" style="margin:6px 0 0">Há vozes repetidas na formação da equipe: ${an.repetidas.map(v=>v+' ('+an.cont[v]+')').join(', ')}. Você pode salvar assim.</div>`
+    :an.faltam.length?`<div class="help" style="margin-top:4px">Sem: ${an.faltam.join(', ')}. Recomendado: uma pessoa de cada voz.</div>`
+    :'<div class="help" style="margin-top:4px">Uma pessoa de cada voz.</div>';
+  return `<div class="acts" style="gap:6px">${chips}</div>${msg}`}
+function equipeAvulsaModal(op){
+  const pes=S.pessoas.filter(x=>x.ativo!==false),mins=pes.filter(x=>/^Minist/.test(x.funcao)),vocais=pes.filter(x=>!/^Minist/.test(x.funcao));
+  const bloq=op.bloq||new Set(),ocup=op.ocup||new Set();
+  let min=(op.ini&&op.ini.min)||'';const mem=new Set((op.ini&&op.ini.mem)||[]);
+  const marca=id=>bloq.has(id)?' <span class="pill warn">indisp.</span>':ocup.has(id)?' <span class="pill warn">em outra equipe hoje</span>':'';
+  const secao=(t,L)=>L.length?`<h4 style="margin:12px 0 4px">${esc(t)}</h4><div class="acts" style="gap:6px;flex-wrap:wrap">${L.map(x=>`<label class="chk${mem.has(x.id)?' sel':''}"><input type="checkbox" class="ai" value="${x.id}" ${mem.has(x.id)?'checked':''}><span>${esc(x.nome)}${marca(x.id)}</span></label>`).join('')}</div>`:'';
+  modal(`<h3>Equipe avulsa · ${fdl(op.data)} · ${esc(CULTO_CURTO[op.culto]||op.culto)}</h3>
+    <p class="help">Monte uma equipe só para este culto. Comece pelo ministro(a) e depois escolha os integrantes, de preferência uma pessoa de cada voz.</p>
+    <label class="f">Nome da equipe<input id="avn" maxlength="30" value="${esc((op.ini&&op.ini.nome)||'Equipe avulsa')}"></label>
+    <label class="f">1. Ministro(a)<select id="avm"><option value="">— escolha —</option>${mins.map(x=>`<option value="${x.id}" ${String(x.id)===String(min)?'selected':''}>${esc(x.nome)}${bloq.has(x.id)?' (indisponível)':ocup.has(x.id)?' (em outra equipe hoje)':''}</option>`).join('')}</select></label>
+    <div id="avmw"></div>
+    <h4 style="margin:12px 0 4px">2. Integrantes <span class="help" id="avc"></span></h4><div id="avz"></div>
+    ${VOZES.map(v=>secao(v,vocais.filter(x=>x.naipe===v))).join('')}${secao('Banda e outros',vocais.filter(x=>!VOZES.includes(x.naipe)))}
+    <div class="acts" style="margin-top:14px"><button class="primary" id="avok">Usar esta equipe</button><button id="avx">Cancelar</button></div>`);
+  const pinta=()=>{
+    $('#avz').innerHTML=vozesHTML(analisaVozes([...mem],pes),mem.size);$('#avc').textContent='('+mem.size+')';
+    $('#avmw').innerHTML=min&&bloq.has(+min)?'<div class="note warn" style="margin:6px 0 0">O(A) ministro(a) escolhido(a) marcou que não pode nesta data.</div>':(!min?'<div class="help">Sem ministro(a) por enquanto.</div>':'');
+    document.querySelectorAll('#modal .ai').forEach(i=>i.closest('label').classList.toggle('sel',i.checked))};
+  document.querySelectorAll('#modal .ai').forEach(i=>i.onchange=()=>{i.checked?mem.add(+i.value):mem.delete(+i.value);pinta()});
+  $('#avm').onchange=()=>{min=$('#avm').value;pinta()};
+  $('#avx').onclick=fechaModal;
+  $('#avok').onclick=()=>{const nome=$('#avn').value.trim();
+    if(!nome)return toast('Dê um nome à equipe.');
+    if(S.G.some(g=>g.nome.toLowerCase()===nome.toLowerCase()))return toast('Esse nome já é de uma equipe fixa. Escolha outro nome.');
+    fechaModal();op.ok({nome,min:min?+min:null,mem:[...mem]})};
+  pinta();
+}
 async function abrirEditor(data,culto,depois){
   if(!data){
     modal(`<h3>Escalar em outra data</h3><p class="help">Use para eventos especiais ou datas fora de sábado, domingo e quarta.</p>
@@ -329,10 +373,10 @@ async function abrirEditor(data,culto,depois){
   modal(`<h3>${fd(data)} · ${esc(culto)}</h3>
     ${outras.length?`<div class="note warn">Este culto tem mais de uma equipe (${esc(outras.map(x=>x.equipe).join(', '))}). Aqui você edita só a primeira.</div>`:''}
     <div class="grid2">
-      <label class="f">Equipe${S.G.length?`<select id="eq">${opt('','Sem equipe',noG?nome0:(nome0?'__outra':''))}${S.G.map(g=>opt(g.nome,g.nome,noG?nome0:'')).join('')}${opt('__outra','Outra equipe (evento especial)…',noG?'':(nome0?'__outra':''))}</select><input id="eqo" placeholder="Nome da equipe" maxlength="30" value="${noG?'':esc(nome0)}" ${noG||!nome0?'hidden':''}>`:`<input id="eq" value="${esc(nome0)}" maxlength="30" placeholder="Equipe A">`}</label>
+      <label class="f">Equipe${S.G.length?`<select id="eq">${opt('','Sem equipe',noG?nome0:(nome0?'__outra':''))}${S.G.map(g=>opt(g.nome,g.nome,noG?nome0:'')).join('')}${opt('__outra','Equipe avulsa (montar do zero)…',noG?'':(nome0?'__outra':''))}</select><input id="eqo" placeholder="Nome da equipe" maxlength="30" value="${noG?'':esc(nome0)}" ${noG||!nome0?'hidden':''}>`:`<input id="eq" value="${esc(nome0)}" maxlength="30" placeholder="Equipe A">`}</label>
       <div class="f"><span>Ministro(a)</span><div class="acts" style="gap:8px;align-items:center"><b id="mitxt" style="color:var(--fg);font-weight:600"></b><button class="sm" type="button" id="mitr">Trocar</button></div><select id="mi" hidden>${opt('','—',eq?eq.ministro_id||'':'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,eq?eq.ministro_id||'':'')).join('')}</select></div>
       <label class="f">Direção de música<select id="di">${opt('','—',C.dir)}${S.dirNomes.map(n=>opt(n,n,C.dir)).join('')}${C.dir&&!S.dirNomes.includes(C.dir)?opt(C.dir,C.dir,C.dir):''}</select></label></div>
-    <div id="av"></div>
+    <div id="av"></div><div id="vz"></div>
     <details id="aj"><summary class="help" style="cursor:pointer">Integrantes (<span id="nint">0</span>) — ajuste só para exceções</summary>
       <div class="members" style="margin-top:6px">${[...S.pessoas].sort((x,y)=>(memAtual.has(y.id)-memAtual.has(x.id))||x.nome.localeCompare(y.nome)).map(x=>`<label class="chk${memAtual.has(x.id)?' sel':''}"><input type="checkbox" class="im" value="${x.id}" ${memAtual.has(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
     ${S.temCv?`<h3 style="margin-top:14px">Mensagem musical (cantores e grupos)</h3><div id="aps">${C.aps.map(apRow).join('')}</div>
@@ -347,6 +391,7 @@ async function abrirEditor(data,culto,depois){
     mostraMi();
     document.querySelectorAll('#modal .im').forEach(i=>i.closest('label').classList.toggle('sel',i.checked));
     $('#nint').textContent=ids().length;
+    $('#vz').innerHTML=(S.G.length?$('#eq').value==='__outra':true)?`<div class="card" style="margin:8px 0;padding:8px 12px"><b class="help">Vozes da equipe avulsa</b>${vozesHTML(analisaVozes(ids(),S.pessoas),ids().length)}</div>`:'';
     const q=[...ids(),...($('#mi').value?[+$('#mi').value]:[])].filter(i=>bloqueados.has(i));
     const miId=$('#mi').value?+$('#mi').value:null,sel=new Set(ids()),alvos=[...new Set(q)];
     const sugH=alvos.map(id=>{const eMin=id===miId,L=sugestoes(id,eMin,new Set([...sel,...(miId?[miId]:[])])),a=S.pessoas.find(x=>x.id===id)||{};
@@ -358,8 +403,11 @@ async function abrirEditor(data,culto,depois){
       toast('Troca feita só neste culto. Clique em Salvar para gravar.');aviso()});
     if(eq){const c=nomeEq();$('#wa').innerHTML=waEquipe(data,culto,c,$('#mi').value?+$('#mi').value:null,ids())}}
   document.querySelectorAll('#modal .im').forEach(i=>i.onchange=aviso);$('#mi').onchange=aviso;
+  let eqAnt=S.G.length?$('#eq').value:'';
   if(S.G.length)$('#eq').onchange=()=>{const v=$('#eq').value;$('#eqo').hidden=v!=='__outra';const g=S.G.find(x=>x.nome===v);
     if(g){document.querySelectorAll('#modal .im').forEach(i=>i.checked=g.mem.includes(+i.value));$('#mi').value=g.min?String(g.min):''}
+    if(v==='__outra'&&S.G.some(x=>x.nome===eqAnt)){document.querySelectorAll('#modal .im').forEach(i=>i.checked=false);$('#mi').value='';$('#mi').hidden=false;$('#mitr').hidden=true;if(!$('#eqo').value)$('#eqo').value='Equipe avulsa'}
+    eqAnt=v;
     if(v==='__outra')$('#aj').open=true;aviso()};
   aviso();$('#x').onclick=fechaModal;
   const bindAp=()=>{document.querySelectorAll('#modal .arm').forEach(b=>b.onclick=()=>b.closest('.aprow').remove())};bindAp();
@@ -478,11 +526,11 @@ async function vMontar(ym){
   const [P,H]=await Promise.all([carregaPeriodo(ini,fim),db.from('equipes').select('data,equipe').gte('data',addDias(ini,-90)).lte('data',addDias(fim,60))]);
   // histórico = tudo que já está escalado ao redor do mês (inclui o próprio mês)
   const hist=(H.data||[]);
-  const rows=P.cultos.filter(c=>CULTO_DIA[dow(c.data)]||c.eq.length).map(c=>({k:c.k,data:c.data,culto:c.culto,eqId:c.eq[0]?c.eq[0].id:null,eqNome:c.eq[0]?c.eq[0].equipe:'',eq:'',dir:c.dir,dir0:c.dir,aps:c.aps,sug:false,sugD:false,subs:{}}));
+  const rows=P.cultos.filter(c=>CULTO_DIA[dow(c.data)]||c.eq.length).map(c=>({k:c.k,data:c.data,culto:c.culto,eqId:c.eq[0]?c.eq[0].id:null,eqNome:c.eq[0]?c.eq[0].equipe:'',eq:'',dir:c.dir,dir0:c.dir,aps:c.aps,sug:false,sugD:false,subs:{},avulsa:null}));
   const dirCtx=await db.from('cultos_dia').select('data,culto,direcao').gte('data',addDias(ini,-60)).lte('data',addDias(fim,30));
   const dirRows=()=>[...(dirCtx.data||[]).filter(x=>x.data<ini||x.data>fim).map(x=>({k:'ctx'+x.data+x.culto,data:x.data,dir:x.direcao||''})),...rows.map(r=>({k:r.k,data:r.data,dir:r.dir}))];
   /* substitutos (só em escalas ainda não salvas): vale só para aquele culto; a equipe fixa não muda */
-  const grupoDe=r=>S.G.find(x=>x.nome===(r.eq||r.eqNome));
+  const grupoDe=r=>r.avulsa?{nome:r.avulsa.nome,min:r.avulsa.min,mem:r.avulsa.mem}:S.G.find(x=>x.nome===(r.eq||r.eqNome));
   const efMem=r=>{const g=grupoDe(r);return g?g.mem.map(id=>r.subs[id]||id):[]};
   const efMin=r=>{const g=grupoDe(r);return g?(r.subs.min||g.min||null):null};
   const bloq=r=>P.indMap[r.data]||new Set();
@@ -506,13 +554,17 @@ async function vMontar(ym){
     const faltam=rows.filter(r=>!r.eqId&&!r.eq).length;
     $('#v').innerHTML=`<div class="acts noprint" style="justify-content:space-between;margin-bottom:10px"><div class="acts"><a class="btn sm" href="#/montar/${somaMes(ym,-1)}">◀</a><b style="font-size:18px;align-self:center">${esc(nomeMes(ym))}</b><a class="btn sm" href="#/montar/${somaMes(ym,1)}">▶</a></div>
       <div class="acts"><button id="su">Sugerir rodízio nas vazias</button><button id="ss">Preencher substitutos</button><button class="primary" id="sv">Salvar mês</button></div></div>
-      <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).</div>
+      <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Para uma formação diferente das equipes A a H, escolha <b>➕ Equipe avulsa…</b> na linha. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).</div>
       <div class="card" style="padding:6px 16px">${rows.map((r,i)=>`<div class="row mr ${r.sug||r.sugD?'sug':''}"><div style="min-width:150px"><b>${fdl(r.data)}</b><div class="help">${esc(CULTO_CURTO[r.culto]||r.culto)}</div></div>
-        <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}</select>`}
+        <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}${r.avulsa?opt(r.avulsa.nome,r.avulsa.nome+' (avulsa)',r.eq):''}<option value="__avulsa">➕ Equipe avulsa…</option></select>${r.avulsa?`<button class="sm mav" type="button" data-i="${i}">Editar equipe avulsa</button>`:''}`}
         <select data-i="${i}" class="sd"><option value="">Direção…</option>${S.dirNomes.map(n=>opt(n,n,r.dir)).join('')}</select>${aviso(r)}
         ${subHTML(r,i)}${r.aps.length?`<span class="help">♪ ${esc(r.aps.map(nomeAp).join(', '))}</span>`:''}</div></div>`).join('')}</div>
       <p class="help">${faltam?`${faltam} culto${faltam>1?'s':''} ainda sem equipe.`:'Todos os cultos do mês têm equipe.'}</p>`;
-    document.querySelectorAll('.se').forEach(s=>s.onchange=()=>{const r=rows[+s.dataset.i];r.eq=s.value;r.sug=false;r.subs={};desenha()});
+    const abreAvulsa=r=>equipeAvulsaModal({data:r.data,culto:r.culto,ini:r.avulsa,bloq:bloq(r),ocup:ocupadosEm(r),ok:x=>{r.avulsa=x;r.eq=x.nome;r.sug=false;r.subs={};desenha()}});
+    document.querySelectorAll('.se').forEach(s=>s.onchange=()=>{const r=rows[+s.dataset.i];
+      if(s.value==='__avulsa'){desenha();abreAvulsa(r);return}
+      if(!r.avulsa||s.value!==r.avulsa.nome){r.avulsa=null;r.eq=s.value;r.sug=false;r.subs={}}desenha()});
+    document.querySelectorAll('.mav').forEach(b=>b.onclick=()=>abreAvulsa(rows[+b.dataset.i]));
     document.querySelectorAll('.sd').forEach(s=>s.onchange=()=>{const r=rows[+s.dataset.i];r.dir=s.value;r.sugD=false;desenha()});
     $('#su').onclick=()=>{
       const histTodos=[...hist];
@@ -534,9 +586,9 @@ async function vMontar(ym){
     $('#sv').disabled=true;
     try{
       if(novas.length){
-        const r=await db.from('equipes').insert(novas.map(n=>{const g=S.G.find(x=>x.nome===n.eq);return {data:n.data,culto:n.culto,equipe:n.eq,ministro_id:(g&&(n.subs.min||g.min))||null,especial:n.culto==='Evento especial'}})).select('id,equipe,data,culto');
+        const r=await db.from('equipes').insert(novas.map(n=>{const g=S.G.find(x=>x.nome===n.eq);return {data:n.data,culto:n.culto,equipe:n.eq,ministro_id:(n.avulsa?(n.subs.min||n.avulsa.min):(g&&(n.subs.min||g.min)))||null,especial:n.culto==='Evento especial'}})).select('id,equipe,data,culto');
         if(r.error)throw r.error;
-        const ms=[];r.data.forEach(e=>{const nr=novas.find(n=>n.data===e.data&&n.culto===e.culto&&n.eq===e.equipe)||{subs:{}};const g=S.G.find(x=>x.nome===e.equipe);(g?g.mem:[]).forEach(p=>ms.push({equipe_id:e.id,pessoa_id:nr.subs[p]||p}))});
+        const ms=[];r.data.forEach(e=>{const nr=novas.find(n=>n.data===e.data&&n.culto===e.culto&&n.eq===e.equipe)||{subs:{}};const g=nr.avulsa?{mem:nr.avulsa.mem}:S.G.find(x=>x.nome===e.equipe);(g?g.mem:[]).forEach(p=>ms.push({equipe_id:e.id,pessoa_id:nr.subs[p]||p}))});
         if(ms.length){const m=await db.from('equipe_membros').insert(ms);if(m.error)throw m.error}
       }
       if(dirs.length){const r=await db.from('cultos_dia').upsert(dirs.map(x=>({data:x.data,culto:x.culto,direcao:x.dir||null})));if(r.error)throw r.error}
