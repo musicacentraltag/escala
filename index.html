@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.1 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.2 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -989,12 +989,13 @@ function trocasHTML(info){
       <div class="help">${fd(t.sua_data)} ⇄ ${fd(t.nova_data)}${t.estado==='pendente'?` · aguardando até ${fd(t.prazo)}`:''}${t.motivo?' · '+esc(t.motivo):''}</div></div>
       <div class="acts"><span class="pill ${s[1]}">${s[0]}</span>${t.estado==='pendente'?`<button class="sm" data-tr-cancel="${t.id}">Cancelar pedido</button>`:''}</div></div>`}).join('')}</div>`;
 }
+const hojeISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function dispHTML(info){
   const p=info.pedido_mensal;if(!p||!p.mes)return '';
   const mes=nomeMes(String(p.mes).slice(0,7));
   return `<div class="card"><h3>Disponibilidade de ${esc(mes)}</h3>
     ${p.respondido?`<p style="margin:0"><span class="pill ok">Enviada</span> <span class="help">Obrigado! Se mudar algo, marque as datas acima e envie de novo.</span></p>`
-    :`<p class="help">Marque acima as datas de ${esc(mes)} em que <b>não</b> pode e toque em enviar. Se pode em todas, é só enviar.${p.prazo?` Prazo: ${fd(p.prazo)}.`:''}</p><button class="primary" id="dispenv">Enviar minha disponibilidade</button>`}
+    :`<p class="help">Marque acima as datas de ${esc(mes)} em que <b>não</b> pode e toque em enviar. Se pode em todas, é só enviar.${p.prazo?(String(p.prazo).slice(0,10)>=hojeISO()?` Prazo: ${fd(p.prazo)}.`:' O prazo normal já passou, mas você ainda pode enviar. Quanto antes, melhor.'):''}</p><button class="primary" id="dispenv">Enviar minha disponibilidade</button>`}
     ${p.respondido?`<div class="acts" style="margin-top:8px"><button class="sm" id="dispenv">Enviar de novo</button></div>`:''}</div>`;
 }
 function ligaTrocas(token,info){
