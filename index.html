@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.3 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.12.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -126,16 +126,16 @@ async function viewLink(token,op={}){
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
     <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
   const {ini:sI,fim:sF}=semanaRef(),EL=info.escalas||[],naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
-  const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info);
+  const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info),dd=await carregaDados(token),ddHTML=dadosHTML(dd);
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
   draw(`${bAc}${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
     <div class="card"><h3>Esta semana <span class="help">(${fSem(sI)})</span></h3>${mk(naSem,'<p class="muted">Você não está escalado(a) nesta semana.</p>')}</div>${depois.length?`<div class="card"><h3>Próximas escalas</h3>${mk(depois,'')}</div>`:''}${trocasHTML(info)}
-    ${recHTML}<div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
+    ${recHTML}${ddHTML}<div class="card"><h3>Datas em que não posso</h3><p class="help">Marque aqui para a gestão não escalar você nesses dias.</p>${ind}
       <div class="acts" style="margin-top:12px"><input type="date" id="nd" min="${hoje()}"><button id="add" class="primary">Não posso nesta data</button></div></div>${dispHTML(info)}`,adm);if(op.msg)window.scrollTo(0,0);
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_confirmar',{p_token:token,p_equipe:+b.dataset.c,p_estado:b.dataset.v});if(error)return erro(error);viewLink(token,{msg:b.dataset.v==='confirmado'?'Presença confirmada. Obrigado!':'Registrado: você não poderá nesta escala. A gestão vai ver o seu aviso.',warn:b.dataset.v!=='confirmado'})});
   app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:b.dataset.rm,p_indisponivel:false});if(error)return erro(error);viewLink(token)});
   $('#add').onclick=async()=>{const d=$('#nd').value;if(!d)return toast('Escolha uma data.');if(recs&&recs.includes(dt(d).getDay()))return toast('Esse dia da semana já está bloqueado em Dias da semana em que não posso.');const {error}=await db.rpc('link_indisponibilidade',{p_token:token,p_data:d,p_indisponivel:true});if(error)return erro(error);viewLink(token,{msg:'Data marcada: a gestão vai ver que você não pode nesse dia.'})};
-  ligaTrocas(token,info);ligaRecorrentes(token,recs);
+  ligaTrocas(token,info);ligaRecorrentes(token,recs);ligaDados(token,dd);
 }
 
 /* ============ LOGIN + GESTÃO ============ */
@@ -1127,19 +1127,45 @@ function ligaRecorrentes(token,rec){
     const r=await db.rpc('link_recorrente',{p_token:token,p_dia:d,p_ativo:on});if(r.error)return erro(r.error);
     viewLink(token,{msg:on?'Marcado. Esse dia passa a valer como indisponível em todas as datas futuras.':'Dia fixo removido.'})})}
 
+/* ---------- Meus dados (telefone direto; nome por pedido) ---------- */
+async function carregaDados(token){
+  const r=VL.prev&&VL.pessoa?await db.rpc('previa_dados',{p_pessoa:VL.pessoa}):await db.rpc('link_dados',{p_token:token});
+  return r.error?null:(r.data||null)}
+function dadosHTML(d){
+  if(!d)return '';
+  const fmt=v=>{v=String(v||'').replace(/\D/g,'');if(v.startsWith('55')&&v.length>11)v=v.slice(2);return v.length===11?`(${v.slice(0,2)}) ${v.slice(2,3)} ${v.slice(3,7)}-${v.slice(7)}`:v.length===10?`(${v.slice(0,2)}) ${v.slice(2,6)}-${v.slice(6)}`:v};
+  return `<div class="card"><h3>Meus dados</h3>
+    <p class="help">Confira se estão certos. É por aqui que a gestão e os ministros falam com você.</p>
+    <label class="f">Meu WhatsApp (com DDD)<input id="dtel" inputmode="tel" value="${esc(fmt(d.whatsapp))}" placeholder="61 9 0000-0000"></label>
+    <div class="acts"><button class="sm" id="dtelsv">Salvar telefone</button></div>
+    <label class="f" style="margin-top:12px">Meu nome<input id="dnome" maxlength="80" value="${esc(d.nome||'')}"></label>
+    ${d.pedido?`<div class="note warn" style="margin:6px 0">Pedido enviado: <b>${esc(d.pedido.valor)}</b>. Aguardando a gestão aprovar.</div>`:`<p class="help" style="margin:4px 0">O nome só muda depois que a gestão aprovar o seu pedido.</p>`}
+    <div class="acts"><button class="sm" id="dnomesv">Pedir correção do nome</button></div></div>`}
+function ligaDados(token,d){
+  if(!d)return;
+  const t=$('#dtelsv');if(t)t.onclick=async()=>{const r=await db.rpc('link_dados_telefone',{p_token:token,p_whatsapp:$('#dtel').value});
+    if(r.error)return toast(/inválido/.test(r.error.message)?'Telefone inválido. Use DDD + número, por exemplo 61 9 0000-0000.':r.error.message);
+    viewLink(token,{msg:'Telefone atualizado. Obrigado!'})};
+  const n=$('#dnomesv');if(n)n.onclick=async()=>{const v=$('#dnome').value.trim();
+    if(v===d.nome)return toast('Esse já é o seu nome. Altere o campo para pedir a correção.');
+    const r=await db.rpc('link_pedir_correcao_nome',{p_token:token,p_nome:v});
+    if(r.error)return toast(/inválido/.test(r.error.message)?'Nome inválido. Escreva o nome completo.':r.error.message);
+    viewLink(token,{msg:'Pedido enviado. A gestão vai conferir e aprovar.'})}}
+
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
 async function vPessoas(){
   const [p,a,t]=await Promise.all([db.from('pessoas').select('id,nome,funcao,naipe,ativo,whatsapp,telefone').order('nome'),db.from('aceites').select('pessoa_id,versao'),db.from('termos').select('versao').order('versao',{ascending:false}).limit(1)]);
   if(p.error)return $('#v').innerHTML=`<div class="note bad">${esc(p.error.message)}</div>`;
+  const cor=await db.rpc('correcoes_pendentes');const corL=cor.error?[]:(cor.data||[]);
   if(p.data){const tk=await carregaTokens();p.data.forEach(x=>{x.link_token=tk[x.id]})}
   const vmax=t.data?.[0]?.versao,ok=new Set((a.data||[]).filter(x=>x.versao===vmax).map(x=>x.pessoa_id));
   const linha=x=>{const link=`${base}#/p/${x.link_token}`,w=zap(x.whatsapp||x.telefone,`Olá, ${x.nome.split(' ')[0]}! Este é o seu link pessoal da escala do Departamento de Música: ${link}`);
     return `<div class="row"><div><b>${esc(x.nome)}</b> ${x.ativo?'':'<span class="pill bad">inativo</span>'}<div class="help">${esc(x.funcao)}${x.naipe?' · '+esc(x.naipe):''}${equipeDe(x.id)?' · '+esc(equipeDe(x.id)):''}${(S.rec&&S.rec[x.id])?' · não pode: '+S.rec[x.id].slice().sort().map(i=>DIAS_CURTO[i]).join(', '):''}${x.whatsapp||x.telefone?' · '+esc(x.whatsapp||x.telefone):''}</div></div>
     <div class="acts"><span class="pill ${ok.has(x.id)?'ok':'warn'}">${ok.has(x.id)?'Aceite feito':'Aceite pendente'}</span>
     <button class="sm" data-copy="${esc(link)}">Copiar link</button>${w&&S.envio?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
-    <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
-  $('#v').innerHTML=`<div class="card"><h3>Cadastrar pessoa</h3><div class="grid2">
+    <button class="sm" data-ed="${x.id}">Editar</button> <button class="sm" data-tog="${x.id}" data-at="${x.ativo}">${x.ativo?'Desativar':'Reativar'}</button></div></div>`};
+  $('#v').innerHTML=`${corL.length?`<div class="card"><h3>Pedidos de correção de nome (${corL.length})</h3>${corL.map(c=>`<div class="row"><div><b>${esc(c.nome_atual)}</b> → <b>${esc(c.nome_novo)}</b></div><div class="acts"><button class="sm primary" data-cok="${c.id}">Aprovar</button><button class="sm" data-cno="${c.id}">Recusar</button></div></div>`).join('')}</div>`:''}<div class="card"><h3>Cadastrar pessoa</h3><div class="grid2">
     <label class="f">Nome<input id="n" maxlength="80"></label><label class="f">Função<select id="f">${FUN.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
     <label class="f">Voz (naipe)<select id="nq">${NAI.map(x=>`<option>${x}</option>`).join('')}</select></label><label class="f">WhatsApp (com DDD)<input id="w" inputmode="tel" placeholder="61 9 0000-0000"></label></div>
     <p class="help">Só adultos nesta fase. O aniversário é a própria pessoa que autoriza ao aceitar o termo.</p><button class="primary" id="ad">Cadastrar</button></div>
@@ -1147,6 +1173,21 @@ async function vPessoas(){
   $('#ad').onclick=async()=>{const nome=$('#n').value.trim();if(!nome)return toast('Digite o nome.');
     const {error}=await db.from('pessoas').insert({nome,funcao:$('#f').value,naipe:$('#nq').value||null,whatsapp:$('#w').value.trim()||null});if(error)return erro(error);toast('Cadastrado.');vPessoas()};
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('Link copiado.')}catch{prompt('Copie o link:',b.dataset.copy)}});
+  document.querySelectorAll('[data-cok],[data-cno]').forEach(b=>b.onclick=async()=>{const ok=b.dataset.cok!==undefined,r=await db.rpc('correcao_decidir',{p_id:+(b.dataset.cok||b.dataset.cno),p_aprovar:ok});if(r.error)return erro(r.error);toast(ok?'Nome atualizado.':'Pedido recusado.');await carregaBase(S.uid);vPessoas()});
+  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const x=p.data.find(y=>y.id===+b.dataset.ed);if(!x)return;
+    const funs=[...new Set([...FUN,x.funcao].filter(Boolean))],nais=[...new Set([...NAI,x.naipe||''])];
+    modal(`<h3>Editar cadastro</h3><div class="grid2"><label class="f">Nome<input id="en" maxlength="80" value="${esc(x.nome)}"></label>
+      <label class="f">Função<select id="ef">${funs.map(f=>`<option ${f===x.funcao?'selected':''}>${esc(f)}</option>`).join('')}</select></label>
+      <label class="f">Voz (naipe)<select id="eq2">${nais.map(f=>`<option ${f===(x.naipe||'')?'selected':''}>${esc(f)}</option>`).join('')}</select></label>
+      <label class="f">WhatsApp (com DDD)<input id="ew" inputmode="tel" value="${esc(x.whatsapp||x.telefone||'')}"></label></div>
+      <p class="help">As escalas, o histórico e o acesso desta pessoa continuam ligados ao cadastro. Só os dados abaixo mudam.</p>
+      <div class="acts"><button class="primary" id="esv">Salvar</button><button id="ex">Cancelar</button></div>`);
+    $('#ex').onclick=fechaModal;
+    $('#esv').onclick=async()=>{const nome=$('#en').value.trim();if(!nome)return toast('Digite o nome.');
+      const w=$('#ew').value.trim()||null,upd={nome,funcao:$('#ef').value,naipe:$('#eq2').value||null};
+      if(x.whatsapp!==undefined&&x.whatsapp!==null||!x.telefone)upd.whatsapp=w;else upd.telefone=w;
+      $('#esv').disabled=true;const r=await db.from('pessoas').update(upd).eq('id',x.id);
+      if(r.error){$('#esv').disabled=false;return erro(r.error)}fechaModal();toast('Cadastro atualizado.');await carregaBase(S.uid);vPessoas()}});
   document.querySelectorAll('[data-tog]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('pessoas').update({ativo:b.dataset.at!=='true'}).eq('id',+b.dataset.tog);if(error)return erro(error);vPessoas()});
 }
 async function vTermo(){
