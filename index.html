@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.2 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.10.3 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -170,8 +170,9 @@ async function viewGestao(){
       if(!prev){S.uid=session.user.id;S.pessoas=[];S.G=[]}else await carregaBase(session.user.id);
       let pp=null;
       if(prev){
-        const lista=S.pessoas.filter(x=>ver==='ministro'?(/^Minist/.test(x.funcao)||S.G.some(g=>g.min===x.id)):true);
-        if(!lista.some(x=>x.id===window.__verP))window.__verP=(lista[0]||{}).id;pp=window.__verP;
+        if(window.__euP===undefined){try{const q=await db.rpc('minha_pessoa');window.__euP=q.error?null:q.data}catch(e){window.__euP=null}}
+        const lista=S.pessoas.filter(x=>ver==='ministro'?(/^Minist/.test(x.funcao)||S.G.some(g=>g.min===x.id)||x.id===window.__euP):true);
+        if(!lista.some(x=>x.id===window.__verP))window.__verP=(lista.find(x=>x.id===window.__euP)||lista[0]||{}).id;pp=window.__verP;
         $('#vcp').innerHTML=lista.length?`<select id="vp" aria-label="Pessoa">${lista.map(x=>opt(x.id,x.nome,pp)).join('')}</select>`:'';
         const vp=$('#vp');if(vp)vp.onchange=()=>{window.__verP=+vp.value;rota()};
         if(!pp)return $('#v').innerHTML='<div class="note">Não há ninguém para visualizar neste papel.</div>'}
