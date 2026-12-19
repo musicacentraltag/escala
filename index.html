@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.13.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.13.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -970,13 +970,63 @@ function paginaImpressao(ym,cultos,num){
     <table><thead><tr><th>Data</th><th>Dia</th><th>Equipe de louvor</th><th>Direção de música</th><th>Mensagem musical</th><th>Situação</th><th>Anotações</th></tr></thead><tbody>${tr||'<tr><td colspan="7" class="vz" style="padding:18px">Nenhum culto escalado neste mês.</td></tr>'}</tbody></table>
     <div class="pf"><span>Versão de ${hoje().split('-').reverse().join('/')}. Equipes de louvor A a H em rodízio. Escala sujeita à confirmação. Contatos e dados pessoais não aparecem neste documento.</span><span>Página ${num}</span></div></section>`;
 }
+/* ---------- PDF de verdade (A4 paisagem), para tablet e celular: não depende da janela de impressão ---------- */
+function carregaScript(src){return new Promise((ok,no)=>{if(document.querySelector(`script[data-lib="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.dataset.lib=src;s.onload=ok;s.onerror=()=>no(new Error('Não consegui carregar o gerador de PDF. Confira a internet e tente de novo.'));document.head.appendChild(s)})}
+function linhasPdf(cultos){
+  return cultos.filter(c=>CULTO_DIA[dow(c.data)]||c.eq.length||c.aps.length||c.dir).map(c=>{
+    const e=c.eq[0],padrao=CULTO_DIA[dow(c.data)]===c.culto,vz='A definir';
+    const letra=e?(String(e.equipe).match(/^Equipe ([A-H])$/)||[])[1]:null;
+    const aps=c.aps.filter(a=>a.estado!=='cancelado');
+    return {sab:dow(c.data)===6,cel:[c.data.slice(8)+'/'+c.data.slice(5,7),DIA_LONGO[dow(c.data)]+(padrao?'':'\n'+c.culto),
+      e?(letra||e.equipe)+(e.ministro_id?' · '+nomeP(e.ministro_id):''):vz,c.dir||vz,
+      aps.length?aps.map(nomeAp).join(' + '):vz,
+      aps.length?[...new Set(aps.map(a=>SIT_AP[a.estado]||''))].join(' / '):vz,'']}})}
+async function gerarPdfEscala(meses,P){
+  await carregaScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  await carregaScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+  const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const hj=hoje().split('-').reverse().join('/');
+  meses.forEach((mm,i)=>{
+    if(i)doc.addPage('a4','landscape');
+    const [y,m]=mm.split('-').map(Number),L=linhasPdf(P.cultos.filter(c=>c.data.slice(0,7)===mm));
+    doc.setFillColor(31,95,91);doc.rect(0,0,297,20,'F');doc.setTextColor(255,255,255);
+    doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(`Escala de Música ${y} · ${MES_NOME[m-1]}`,14,12.5);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Departamento de Música · IASD Central de Taguatinga',283,12.5,{align:'right'});
+    const minH=Math.min(10.6,148/(L.length+1)),fs=minH<9?9:11;
+    doc.autoTable({startY:27,margin:{left:14,right:14},tableWidth:269,theme:'grid',
+      head:[['Data','Dia','Equipe de louvor','Direção de música','Mensagem musical','Situação','Anotações']],
+      body:L.length?L.map(l=>l.cel):[[{content:'Nenhum culto escalado neste mês.',colSpan:7,styles:{textColor:[119,119,119],halign:'center',minCellHeight:18}}]],
+      columnStyles:{0:{cellWidth:20,fontStyle:'bold'},1:{cellWidth:38},2:{cellWidth:62},3:{cellWidth:40},4:{cellWidth:55},5:{cellWidth:28},6:{cellWidth:26}},
+      styles:{font:'helvetica',fontSize:fs,cellPadding:{top:1.2,bottom:1.2,left:2.5,right:2.5},minCellHeight:minH,valign:'middle',lineColor:[138,154,151],lineWidth:.2,textColor:[17,17,17]},
+      headStyles:{fillColor:[31,95,91],textColor:[255,255,255],fontSize:10.5,minCellHeight:8,lineColor:[31,95,91]},
+      didParseCell:d=>{if(d.section!=='body'||!L.length)return;const l=L[d.row.index];
+        if(l&&l.sab){d.cell.styles.fillColor=[238,242,240];if(d.column.index!==0)d.cell.styles.fontStyle='bold'}
+        if(d.cell.raw==='A definir'){d.cell.styles.textColor=[119,119,119];d.cell.styles.fontStyle='normal'}}});
+    doc.setTextColor(85,85,85);doc.setFont('helvetica','normal');doc.setFontSize(8);
+    doc.text(doc.splitTextToSize(`Versão de ${hj}. Equipes de louvor A a H em rodízio. Escala sujeita à confirmação. Contatos e dados pessoais não aparecem neste documento.`,230),14,201);
+    doc.text(`Página ${i+1}`,283,201,{align:'right'})});
+  return doc.output('blob')}
 async function abrirImpressao(ym,Patual){
   const y=ym.slice(0,4);
-  modal(`<h3>Imprimir ou salvar em PDF</h3><p class="help">O documento sai no formato da escala do departamento: A4 em paisagem, um mês por página, sem contatos nem dados pessoais. Na janela que abrir, escolha <b>Salvar como PDF</b> ou a impressora.</p>
+  modal(`<h3>Imprimir ou salvar em PDF</h3><p class="help">O documento sai no formato da escala do departamento: A4 em paisagem, um mês por página, sem contatos nem dados pessoais.</p>
     <label class="chk"><input type="radio" name="pq" value="mes" checked><span>Só ${esc(nomeMes(ym))}</span></label>
     <label class="chk"><input type="radio" name="pq" value="ano"><span>O ano inteiro de ${y} (12 páginas)</span></label>
-    <div class="acts" style="margin-top:12px"><button class="primary" id="pg">Gerar</button><button id="x">Cancelar</button></div>`);
+    <div class="acts" style="margin-top:12px"><button class="primary" id="pdf">Gerar PDF (recomendado)</button><button id="pg">Imprimir</button><button id="x">Cancelar</button></div>
+    <p class="help" style="margin-top:8px"><b>Gerar PDF</b> cria o arquivo já em paisagem, para abrir, baixar ou compartilhar. Funciona bem no tablet e no celular. <b>Imprimir</b> usa a janela de impressão do aparelho.</p><div id="pdfok"></div>`);
   $('#x').onclick=fechaModal;
+  $('#pdf').onclick=async()=>{
+    $('#pdf').disabled=true;$('#pdf').textContent='Gerando…';
+    try{
+      const ano=document.querySelector('input[name=pq]:checked').value==='ano';
+      const meses=ano?Array.from({length:12},(_,i)=>`${y}-${String(i+1).padStart(2,'0')}`):[ym];
+      const P=ano?await carregaPeriodo(`${y}-01-01`,`${y}-12-31`):Patual;
+      const blob=await gerarPdfEscala(meses,P),nome=ano?`Escala-Musica-${y}.pdf`:`Escala-Musica-${ym}.pdf`,url=URL.createObjectURL(blob);
+      let podeCompartilhar=false;try{const f=new File([blob],nome,{type:'application/pdf'});podeCompartilhar=!!(navigator.canShare&&navigator.canShare({files:[f]}));window.__pdfFile=f}catch(e){}
+      $('#pdfok').innerHTML=`<div class="note ok" style="margin-top:10px">PDF pronto: ${esc(nome)}</div><div class="acts" style="margin-top:8px"><a class="btn primary" id="pdfa" href="${url}" download="${esc(nome)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir / baixar PDF</a>${podeCompartilhar?'<button id="pdfs">Compartilhar</button>':''}</div>`;
+      if(podeCompartilhar)$('#pdfs').onclick=()=>navigator.share({files:[window.__pdfFile],title:nome}).catch(()=>{});
+      $('#pdf').hidden=true;
+    }catch(e){$('#pdf').disabled=false;$('#pdf').textContent='Gerar PDF (recomendado)';erro(e)}
+  };
   $('#pg').onclick=async()=>{
     $('#pg').disabled=true;
     try{
