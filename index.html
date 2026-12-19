@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.12.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.13.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -122,10 +122,10 @@ async function viewLink(token,op={}){
     return}
   let adm='';try{const {data:{session}}=await db.auth.getSession();if(session){const pf=await db.from('perfis').select('papel,ativo').eq('id',session.user.id).maybeSingle();if(pf.data&&pf.data.ativo&&pf.data.papel==='admin')adm=`<a class="btn sm" href="${base}#/painel" style="text-decoration:none">Painel da gestão</a>`}}catch(e){}
   const est={pendente:['Falta confirmar','warn'],confirmado:['Confirmado','ok'],recusou:['Não posso','bad']};
-  const mk=(L,vz)=>L.map(e=>`<div class="row${e.confirmacao==='confirmado'?' conf':e.confirmacao==='recusou'?' rec':''}"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
+  const mk=(L,vz)=>L.map(e=>e.grupo?mkG(e):`<div class="row${e.confirmacao==='confirmado'?' conf':e.confirmacao==='recusou'?' rec':''}"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">${esc(e.equipe)}${e.ministro?' · você é o(a) ministro(a)':''}</div></div>
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
     <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
-  const {ini:sI,fim:sF}=semanaRef(),EL=info.escalas||[],naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
+  const {ini:sI,fim:sF}=semanaRef(),EL=[...(info.escalas||[]),...await carregaGrupos(token)].sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0),naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
   const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info),dd=await carregaDados(token),ddHTML=dadosHTML(dd);
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
   draw(`${bAc}${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
@@ -656,13 +656,30 @@ function editorConvidado(c,depois){
     <label class="f">WhatsApp (com DDD)<input id="cc" inputmode="tel" maxlength="40" value="${esc(c.contato||'')}"></label>
     <label class="f">Igreja de origem<input id="ci" maxlength="60" value="${esc(c.igreja||'')}"></label></div>
     <label class="f">Observações<input id="co" maxlength="200" value="${esc(c.obs||'')}"></label>
+    <div id="cm"></div>
     <p class="help">Contatos de terceiros: use só para combinar a participação no culto e confirme com a pessoa que podemos guardar o número.</p>
     <div class="acts"><button class="primary" id="s">Salvar</button><button id="x">Cancelar</button>${c.id?`<button class="${c.ativo?'danger':''}" id="a" style="margin-left:auto">${c.ativo?'Arquivar':'Reativar'}</button>`:''}</div>`);
   $('#x').onclick=fechaModal;
+  let memAt=new Set(),memOrig=new Set(),memOk=false,memErro=false;
+  const pintaM=()=>{const box=$('#cm');if(!box)return;
+    if($('#ct').value!=='grupo_igreja'){box.innerHTML='';return}
+    if(!c.id){box.innerHTML='<p class="help">Depois de salvar o grupo, abra <b>Editar</b> de novo para escolher os integrantes. Quem for marcado verá as apresentações do grupo em Minhas escalas.</p>';return}
+    if(memErro){box.innerHTML='<div class="note warn">Para marcar os integrantes, rode a migração 016 no banco.</div>';return}
+    if(!memOk){box.innerHTML='<p class="help">Carregando integrantes…</p>';return}
+    const L=[...S.pessoas].filter(x=>x.ativo!==false||memAt.has(x.id)).sort((x,y)=>x.nome.localeCompare(y.nome));
+    box.innerHTML=`<h4 style="margin:12px 0 4px">Integrantes do grupo (<span id="cmn">${memAt.size}</span>)</h4><p class="help">Quem estiver marcado verá as apresentações deste grupo em <b>Minhas escalas</b>, junto com a escala da equipe.</p>
+      <div class="acts" style="gap:6px;flex-wrap:wrap;max-height:240px;overflow:auto">${L.map(x=>`<label class="chk${memAt.has(x.id)?' sel':''}"><input type="checkbox" class="cmi" value="${x.id}" ${memAt.has(x.id)?'checked':''}><span>${esc(x.nome)}</span></label>`).join('')}</div>`;
+    document.querySelectorAll('#cm .cmi').forEach(i=>i.onchange=()=>{i.checked?memAt.add(+i.value):memAt.delete(+i.value);i.closest('label').classList.toggle('sel',i.checked);$('#cmn').textContent=memAt.size})};
+  $('#ct').onchange=pintaM;pintaM();
+  if(c.id)db.from('convidado_membros').select('pessoa_id').eq('convidado_id',c.id).then(r=>{if(r.error){memErro=true}else{memAt=new Set(r.data.map(x=>x.pessoa_id));memOrig=new Set(memAt);memOk=true}pintaM()});
   $('#s').onclick=async()=>{const nome=$('#cn').value.trim();if(!nome)return toast('Digite o nome.');
     const reg={nome,tipo:$('#ct').value,responsavel:$('#cr').value.trim()||null,contato:$('#cc').value.trim()||null,igreja:$('#ci').value.trim()||null,obs:$('#co').value.trim()||null};
     const r=c.id?await db.from('convidados').update(reg).eq('id',c.id):await db.from('convidados').insert(reg);
-    if(r.error)return r.error.code==='23505'?toast('Já existe um cadastro com esse nome.'):erro(r.error);fechaModal();toast('Salvo.');depois()};
+    if(r.error)return r.error.code==='23505'?toast('Já existe um cadastro com esse nome.'):erro(r.error);
+    if(c.id&&memOk){const igreja=reg.tipo==='grupo_igreja',alvo=igreja?memAt:new Set(),add=[...alvo].filter(i=>!memOrig.has(i)),rem=[...memOrig].filter(i=>!alvo.has(i));
+      if(rem.length){const q=await db.from('convidado_membros').delete().eq('convidado_id',c.id).in('pessoa_id',rem);if(q.error)return erro(q.error)}
+      if(add.length){const q=await db.from('convidado_membros').insert(add.map(p=>({convidado_id:c.id,pessoa_id:p})));if(q.error)return erro(q.error)}}
+    fechaModal();toast('Salvo.');depois()};
   if(c.id)$('#a').onclick=async()=>{const r=await db.from('convidados').update({ativo:!c.ativo}).eq('id',c.id);if(r.error)return erro(r.error);fechaModal();depois()};
 }
 async function vConvidados(){
@@ -1151,6 +1168,14 @@ function ligaDados(token,d){
     const r=await db.rpc('link_pedir_correcao_nome',{p_token:token,p_nome:v});
     if(r.error)return toast(/inválido/.test(r.error.message)?'Nome inválido. Escreva o nome completo.':r.error.message);
     viewLink(token,{msg:'Pedido enviado. A gestão vai conferir e aprovar.'})}}
+
+/* ---------- Grupos da igreja em "Minhas escalas" ---------- */
+async function carregaGrupos(token){
+  const r=VL.prev&&VL.pessoa?await db.rpc('previa_grupos',{p_pessoa:VL.pessoa}):await db.rpc('link_grupos',{p_token:token});
+  return r.error?[]:(r.data||[]).map(g=>({data:g.data,culto:g.culto,equipe:g.grupo,grupo:true,estado:g.estado,obs:g.obs}))}
+function mkG(e){const s=ESTADO_AP[e.estado]||['',''];
+  return `<div class="row"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">♪ ${esc(e.equipe)} · apresentação do seu grupo${e.obs?' · '+esc(e.obs):''}</div></div>
+    <div class="acts"><span class="pill ${s[1]}">${esc(s[0])}</span></div></div>`}
 
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
