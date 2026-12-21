@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.16.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.17.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -807,6 +807,15 @@ function trocarMembro(){
 
 /* ---------- Pendências (secretárias e gestão): quem ainda não confirmou ---------- */
 const ROT_CONTATO={mensagem_enviada:'Mensagem enviada',ligou_sem_atender:'Ligou, não atendeu',confirmou:'Confirmou',nao_pode:'Não pode',outro:'Outro contato'};
+const nomeCurto=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p[p.length-1][0]+'.':p[0]};
+function contatoHTML(cs,QR){
+  if(!cs.length)return 'Nenhum contato ainda';
+  const quem=x=>x.por&&QR[x.por]?esc(nomeCurto(QR[x.por])):'';
+  const d=x=>{const t=new Date(x.criado_em),p=n=>String(n).padStart(2,'0');return `${p(t.getDate())}/${p(t.getMonth()+1)} ${p(t.getHours())}:${p(t.getMinutes())}`};
+  const u=cs[0],dd=diasAtras(u.criado_em);
+  const ultimo=esc(ROT_CONTATO[u.resultado])+' · há '+(dd||'menos de 1')+(dd?' dia'+(dd>1?'s':''):' dia')+(quem(u)?' · por '+quem(u):'')+(u.motivo?' · '+esc(u.motivo):'');
+  if(cs.length<2)return ultimo;
+  return `<details><summary>${ultimo} <span class="muted">(${cs.length} contatos)</span></summary>${cs.map(x=>`<div>${d(x)} · ${esc(ROT_CONTATO[x.resultado])}${quem(x)?' · por '+quem(x):''}${x.motivo?' · '+esc(x.motivo):''}</div>`).join('')}</details>`}
 const diasAtras=ts=>Math.max(0,Math.floor((Date.now()-new Date(ts).getTime())/86400000));
 function sugestaoContato(dias,cs){
   const msgs=cs.filter(x=>x.resultado==='mensagem_enviada'),lig=cs.some(x=>x.resultado==='ligou_sem_atender');
@@ -822,14 +831,15 @@ const ORDEM_PREF=['sandra','deuzamar','isabela'];
 async function vPendencias(){
   const h=hoje(),fim=addDias(h,28),s0=semanaDe(h);
   const LB=await carregaLembretes();
+  let QR={};try{const q=await db.rpc('quem_registrou');if(!q.error)QR=q.data||{}}catch(x){}
   const [e,c,sl,sw,co,apq,acq]=await Promise.all([
     db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data').order('id'),
-    db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
+    db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em,por').order('criado_em',{ascending:false}),
     db.rpc('secretarias_lista'),
     db.from('secretaria_semanas').select('semana,perfil_id,original_perfil_id').gte('semana',s0).lte('semana',addDias(h,84)).order('semana'),
     S.papel==='admin'?db.from('config').select('valor').eq('chave','secretarias_ordem').maybeSingle():Promise.resolve({data:null}),
     S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
-    S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
+    S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em,por').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
   if(e.error)throw e.error;
   if(c.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
   const temRod=!sl.error&&!sw.error;
@@ -857,7 +867,7 @@ async function vPendencias(){
   const apLinha=i=>{const {a,c,cs}=i,ult=cs[0],gt=gate(i.sug,'ap:'+a.id),w=gt?null:zapConvidado(a,c);
     return `<div class="row ap" data-ap="${a.id}"><div><b>${esc(nomeAp(a))}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>${c?` <span class="pill">${esc(TIPO_CV[c.tipo]||'')}</span>`:''}
       <div class="help">Mensagem musical · ${fdl(a.data)} (${esc(a.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}${c&&c.responsavel?' · Resp.: '+esc(c.responsavel):''}${i.dono&&filtro!=='minhas'?' · semana de '+esc(nomeS(i.dono)):''}</div>
-      <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
+      <div class="help">${contatoHTML(i.cs,QR)}</div></div>
       <div class="acts" style="gap:6px">${gt?`<span class="pill warn">${gt}</span>`:w?`<a class="btn sm awa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone cadastrado</span>'}
       <button class="sm ar" data-r="confirmou">Confirmou</button><button class="sm ar" data-r="nao_pode">Não pode</button><button class="sm ar" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
   const apHTML=!S.temCv?'':sem018?'<div class="note warn">Os cantores e grupos convidados precisam da migração 018. Rode o arquivo <b>018_cantores_na_tela_das_secretarias.sql</b> no SQL Editor do Supabase.</div>':
@@ -870,7 +880,7 @@ async function vPendencias(){
     const {q,p}=i,ult=i.cs[0],gt=gate(i.sug,'eq:'+q.id+':'+p.id),w=gt?null:zap(p.whatsapp||p.telefone,msgPendente(i));
     return `<div class="row pd" data-eq="${q.id}" data-p="${p.id}"><div><b>${esc(p.nome)}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>
       <div class="help">${esc(i.papel)} · ${esc(q.equipe)} · ${fdl(q.data)} (${esc(q.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}${i.dono&&filtro!=='minhas'?' · semana de '+esc(nomeS(i.dono)):''}</div>
-      <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
+      <div class="help">${contatoHTML(i.cs,QR)}</div></div>
       <div class="acts" style="gap:6px">${gt?`<span class="pill warn">${gt}</span>`:w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
       <button class="sm pr" data-r="confirmou">Confirmou</button><button class="sm pr" data-r="nao_pode">Não pode</button><button class="sm pr" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
   $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.<div class="help" style="margin-top:6px">Antes de enviar, confira se o WhatsApp aberto neste aparelho é o <b>do departamento</b>: é nele que a resposta vai chegar.</div></div>
