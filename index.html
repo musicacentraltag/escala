@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.15.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.16.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -155,12 +155,12 @@ async function viewGestao(){
   if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
   if(!['admin','secretaria','ministro_equipe','integrante'].includes(perfil.papel)){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
   fechaModal();VL.box=null;VL.prev=false;
-  const mt=location.hash.match(/^#\/(painel|pendencias|calendario|montar|pessoas|convidados|equipes|acessos|termo|minhas|minhaequipe)(?:\/(\d{4}-\d{2}))?/)||[];
+  const mt=location.hash.match(/^#\/(painel|pendencias|lembretes|calendario|montar|pessoas|convidados|equipes|acessos|termo|minhas|minhaequipe)(?:\/(\d{4}-\d{2}))?/)||[];
   if(!window.__acc){window.__acc=1;try{db.rpc('registrar_acesso').then(()=>{},()=>{})}catch(e){}}
   const real=perfil.papel,ehAdm=real==='admin',ver=ehAdm?(window.__ver||''):'',prev=ehAdm&&ver!=='';
   const papelVis=prev?({secretaria:'secretaria',ministro:'ministro_equipe',integrante:'integrante'})[ver]:real;
   S.papel=(prev&&ver!=='secretaria')?'admin':(prev?'secretaria':real);
-  const ABAS={admin:[['painel','Painel'],['pendencias','Pendências'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['acessos','Acessos'],['termo','Termo']],
+  const ABAS={admin:[['painel','Painel'],['pendencias','Pendências'],['lembretes','Lembretes'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['acessos','Acessos'],['termo','Termo']],
     secretaria:[['pendencias','Pendências']],ministro_equipe:[['minhaequipe','Minha equipe'],['minhas','Minhas escalas']],integrante:[['minhas','Minhas escalas']]};
   const abas=ABAS[papelVis]||ABAS.integrante,tab=abas.some(a=>a[0]===mt[1])?mt[1]:abas[0][0],ym=mt[2]||'';
   const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
@@ -180,7 +180,7 @@ async function viewGestao(){
         if(!pp)return $('#v').innerHTML='<div class="note">Não há ninguém para visualizar neste papel.</div>'}
       await ({minhas:()=>vMinhas(pp),minhaequipe:()=>vMinhaEquipe(pp)})[tab]();return}
     await carregaBase(session.user.id);
-    await ({painel:vPainel,pendencias:vPendencias,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,acessos:vAcessos,termo:vTermo})[tab]()}
+    await ({painel:vPainel,pendencias:vPendencias,lembretes:vLembretes,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,acessos:vAcessos,termo:vTermo})[tab]()}
   catch(e){$('#v').innerHTML=`<div class="note bad">Não foi possível carregar: ${esc(e.message||e)}</div>`}
 }
 /* ===== Funções puras (sem tela): datas, rodízio de equipes e de direção ===== */
@@ -468,11 +468,31 @@ function waEquipe(data,culto,eqNome,miId,ids){
     const w=zap(p.whatsapp||p.telefone,txt);
     return `<div class="row"><span>${esc(p.nome)}</span>${w?`<a class="btn sm" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem WhatsApp</span>'}</div>`}).join('');
 }
+function textoConvidado(a,c){
+  if(!c)return '';
+  return `Paz${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga. Gostaríamos de confirmar a participação de ${c.nome} na mensagem musical de ${fdl(a.data)} (${a.culto}). Podem confirmar, por favor?`}
 function zapConvidado(a,c){
   if(!c||!c.contato)return null;
-  const d=a.data;
-  return zap(c.contato,`Paz${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga. Gostaríamos de confirmar a participação de ${c.nome} na mensagem musical de ${fdl(d)} (${a.culto}). Podem confirmar, por favor?`);
+  return zap(c.contato,textoConvidado(a,c));
 }
+/* ---------- Lembretes com aprovação (migração 019) ---------- */
+const PRECISA_MSG=['Pedir agora','Lembrar','Lembrar e ligar','Lembrar confirmação'];
+function sugAp(a,cs,dias){
+  const msgs=cs.filter(x=>x.resultado==='mensagem_enviada'),lig=cs.some(x=>x.resultado==='ligou_sem_atender');
+  const ant=difDias(a.data,a.entrada_em||hoje()),janela=ant<45?9999:10;   // agendado com 45+ dias: lembrete 10 dias antes
+  if(a.estado==='confirmado'){
+    if(ant<45||dias>janela)return null;
+    return msgs.some(x=>difDias(a.data,String(x.criado_em).slice(0,10))<=12)?null:['Lembrar confirmação','warn']}
+  if(dias<=1)return ['Ligar','bad'];
+  if(!msgs.length)return dias>janela?['Ainda cedo','']:['Pedir agora','warn'];
+  if(diasAtras(msgs[0].criado_em)>=2)return ['Sem resposta: ligar','bad'];
+  return [lig?'Tentar de novo':'Aguardando','']}
+async function carregaLembretes(){
+  try{const [lb,cf]=await Promise.all([db.rpc('lembretes_liberados'),db.from('config').select('valor').eq('chave','lembrete_aprovacao').maybeSingle()]);
+    if(lb.error)return {ok:false,lib:{},exigir:false};
+    const v=cf&&cf.data&&cf.data.valor;return {ok:true,lib:lb.data||{},exigir:!(v&&v.exigir===false)}}
+  catch(e){return {ok:false,lib:{},exigir:false}}}
+
 
 /* ---------- Calendário ---------- */
 function chipHTML(c){
@@ -801,13 +821,14 @@ const fSem=s=>`${fdl(s)} a ${fdl(addDias(s,4))}`;
 const ORDEM_PREF=['sandra','deuzamar','isabela'];
 async function vPendencias(){
   const h=hoje(),fim=addDias(h,28),s0=semanaDe(h);
+  const LB=await carregaLembretes();
   const [e,c,sl,sw,co,apq,acq]=await Promise.all([
     db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data').order('id'),
     db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
     db.rpc('secretarias_lista'),
     db.from('secretaria_semanas').select('semana,perfil_id,original_perfil_id').gte('semana',s0).lte('semana',addDias(h,84)).order('semana'),
     S.papel==='admin'?db.from('config').select('valor').eq('chave','secretarias_ordem').maybeSingle():Promise.resolve({data:null}),
-    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,lembrete_enviado_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando']).order('data'):Promise.resolve({data:[]}),
+    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
     S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
   if(e.error)throw e.error;
   if(c.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
@@ -829,14 +850,15 @@ async function vPendencias(){
   });
   const sem018=!!acq.error;
   const apCont={};(acq.data||[]).forEach(x=>{(apCont[x.apresentacao_id]=apCont[x.apresentacao_id]||[]).push(x)});
-  const apItens=(apq.data||[]).filter(a=>filtro!=='minhas'||donaDe.get(semanaDe(a.data))===S.uid).map(a=>{const cs=apCont[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000);return {a,cs,dias,c:S.cv.find(x=>x.id===a.convidado_id),dono:donaDe.get(semanaDe(a.data)),sug:sugestaoContato(dias,cs)}});
-  const ordemAp={'Ligar':0,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
+  const apItens=(apq.data||[]).filter(a=>filtro!=='minhas'||donaDe.get(semanaDe(a.data))===S.uid).map(a=>{const cs=apCont[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000);return {a,cs,dias,c:S.cv.find(x=>x.id===a.convidado_id),dono:donaDe.get(semanaDe(a.data)),sug:sugAp(a,cs,dias)}}).filter(i=>i.sug);
+  const ordemAp={'Ligar':0,'Sem resposta: ligar':0,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar confirmação':3,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
   apItens.sort((x,y)=>(ordemAp[x.sug[0]]-ordemAp[y.sug[0]])||x.a.data.localeCompare(y.a.data));
-  const apLinha=i=>{const {a,c,cs}=i,ult=cs[0],w=zapConvidado(a,c);
+  const gate=(sug,chave)=>{if(!LB.exigir||S.papel==='admin'||!PRECISA_MSG.includes(sug[0]))return null;const st=LB.lib[chave];return st==='aprovado'?null:st==='dispensado'?'dispensado pela gestão':'aguardando aprovação da gestão'};
+  const apLinha=i=>{const {a,c,cs}=i,ult=cs[0],gt=gate(i.sug,'ap:'+a.id),w=gt?null:zapConvidado(a,c);
     return `<div class="row ap" data-ap="${a.id}"><div><b>${esc(nomeAp(a))}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>${c?` <span class="pill">${esc(TIPO_CV[c.tipo]||'')}</span>`:''}
       <div class="help">Mensagem musical · ${fdl(a.data)} (${esc(a.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}${c&&c.responsavel?' · Resp.: '+esc(c.responsavel):''}${i.dono&&filtro!=='minhas'?' · semana de '+esc(nomeS(i.dono)):''}</div>
       <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
-      <div class="acts" style="gap:6px">${w?`<a class="btn sm awa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone cadastrado</span>'}
+      <div class="acts" style="gap:6px">${gt?`<span class="pill warn">${gt}</span>`:w?`<a class="btn sm awa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone cadastrado</span>'}
       <button class="sm ar" data-r="confirmou">Confirmou</button><button class="sm ar" data-r="nao_pode">Não pode</button><button class="sm ar" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
   const apHTML=!S.temCv?'':sem018?'<div class="note warn">Os cantores e grupos convidados precisam da migração 018. Rode o arquivo <b>018_cantores_na_tela_das_secretarias.sql</b> no SQL Editor do Supabase.</div>':
     `<div class="card"><h3>Cantores e grupos convidados ${apItens.length?`<span class="pill warn">${apItens.length}</span>`:''}</h3><p class="help">Mensagem musical dos próximos 60 dias que ainda não está confirmada. Mande a mensagem, e quando responderem, toque em <b>Confirmou</b> ou <b>Não pode</b>.</p>${apItens.length?apItens.map(apLinha).join(''):'<p class="help">Nenhuma apresentação esperando confirmação.</p>'}</div>`;
@@ -845,11 +867,11 @@ async function vPendencias(){
   itens.sort((x,y)=>(ordem[x.sug[0]]-ordem[y.sug[0]])||x.q.data.localeCompare(y.q.data)||x.p.nome.localeCompare(y.p.nome));
   const opts=`<option value="todas" ${filtro==='todas'?'selected':''}>Todas as semanas e equipes</option>${temRod?`<option value="minhas" ${filtro==='minhas'?'selected':''}>Só as minhas semanas</option>`:''}${S.G.map(g=>`<option value="${esc(g.nome)}" ${filtro===g.nome?'selected':''}>${esc(g.nome)}</option>`).join('')}`;
   const linha=i=>{
-    const {q,p}=i,ult=i.cs[0],w=zap(p.whatsapp||p.telefone,msgPendente(i));
+    const {q,p}=i,ult=i.cs[0],gt=gate(i.sug,'eq:'+q.id+':'+p.id),w=gt?null:zap(p.whatsapp||p.telefone,msgPendente(i));
     return `<div class="row pd" data-eq="${q.id}" data-p="${p.id}"><div><b>${esc(p.nome)}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>
       <div class="help">${esc(i.papel)} · ${esc(q.equipe)} · ${fdl(q.data)} (${esc(q.culto)}) · ${i.dias===0?'hoje':i.dias===1?'amanhã':'em '+i.dias+' dias'}${i.dono&&filtro!=='minhas'?' · semana de '+esc(nomeS(i.dono)):''}</div>
       <div class="help">${ult?esc(ROT_CONTATO[ult.resultado])+' · há '+(diasAtras(ult.criado_em)||'menos de 1')+(diasAtras(ult.criado_em)?' dia'+(diasAtras(ult.criado_em)>1?'s':''):' dia')+(ult.motivo?' · '+esc(ult.motivo):''):'Nenhum contato ainda'}</div></div>
-      <div class="acts" style="gap:6px">${w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
+      <div class="acts" style="gap:6px">${gt?`<span class="pill warn">${gt}</span>`:w?`<a class="btn sm pwa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone</span>'}
       <button class="sm pr" data-r="confirmou">Confirmou</button><button class="sm pr" data-r="nao_pode">Não pode</button><button class="sm pr" data-r="ligou_sem_atender">Não atendeu</button></div></div>`};
   $('#v').innerHTML=`<div class="note">Quem ainda não confirmou nos próximos 28 dias. Mande a mensagem, e quando a pessoa responder, toque em <b>Confirmou</b> ou <b>Não pode</b>. O sistema guarda cada contato.<div class="help" style="margin-top:6px">Antes de enviar, confira se o WhatsApp aberto neste aparelho é o <b>do departamento</b>: é nele que a resposta vai chegar.</div></div>
     ${temRod?rodizioHTML(secs,semanas,s0,h,co.data&&co.data.valor):'<div class="note warn">O rodízio das secretárias precisa da migração 010. Rode o arquivo <b>010_rodizio_secretarias.sql</b> no SQL Editor do Supabase.</div>'}
@@ -1267,6 +1289,55 @@ async function carregaGrupos(token){
 function mkG(e){const s=ESTADO_AP[e.estado]||['',''];
   return `<div class="row"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">♪ ${esc(e.equipe)} · apresentação do seu grupo${e.obs?' · '+esc(e.obs):''}</div></div>
     <div class="acts"><span class="pill ${s[1]}">${esc(s[0])}</span></div></div>`}
+
+
+/* ---------- Lembretes: fila de aprovação da gestão (migração 019) ---------- */
+async function vLembretes(){
+  const h=hoje(),fim=addDias(h,28),LB=await carregaLembretes();
+  if(!LB.ok)return $('#v').innerHTML='<div class="note bad">Os lembretes com aprovação precisam da migração 019. Rode o arquivo <b>019_lembretes_com_aprovacao.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
+  const [e,c,ap,ac]=await Promise.all([
+    db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data'),
+    db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
+    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
+    S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
+  if(e.error)throw e.error;
+  const cE={};(c.data||[]).forEach(x=>{(cE[x.equipe_id+'|'+x.pessoa_id]=cE[x.equipe_id+'|'+x.pessoa_id]||[]).push(x)});
+  const cA={};(ac.data||[]).forEach(x=>{(cA[x.apresentacao_id]=cA[x.apresentacao_id]||[]).push(x)});
+  const itens=[];let ligar=0;
+  (e.data||[]).forEach(q=>{
+    const add=(pid,papel,conf)=>{if(conf!=='pendente'||!pid)return;const p=S.pessoas.find(x=>x.id===pid);if(!p)return;
+      const cs=cE[q.id+'|'+pid]||[],dias=Math.round((dt(q.data)-dt(h))/86400000),sug=sugestaoContato(dias,cs);
+      if(sug[0]==='Ligar'){ligar++;return}
+      if(!PRECISA_MSG.includes(sug[0]))return;
+      itens.push({chave:'eq:'+q.id+':'+pid,nome:p.nome,det:`${papel} · ${q.equipe} · ${fdl(q.data)} (${q.culto}) · ${dias===0?'hoje':dias===1?'amanhã':'em '+dias+' dias'}`,dias,sug,tem:!!(p.whatsapp||p.telefone),texto:msgPendente({q,p,papel,dias,cs})})};
+    add(q.ministro_id,'Ministro(a)',q.ministro_confirmacao);
+    (q.equipe_membros||[]).forEach(m=>add(m.pessoa_id,(S.pessoas.find(x=>x.id===m.pessoa_id)||{}).naipe||'Integrante',m.confirmacao))});
+  (ap.data||[]).forEach(a=>{const cs=cA[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000),sug=sugAp(a,cs,dias);
+    if(!sug)return;if(/ligar/i.test(sug[0])&&!/Lembrar/.test(sug[0])){ligar++;return}
+    if(!PRECISA_MSG.includes(sug[0]))return;
+    const cv=S.cv.find(x=>x.id===a.convidado_id);
+    itens.push({chave:'ap:'+a.id,nome:nomeAp(a),det:`Mensagem musical · ${fdl(a.data)} (${a.culto}) · ${dias===0?'hoje':dias===1?'amanhã':'em '+dias+' dias'}`,dias,sug,tem:!!(cv&&cv.contato),texto:textoConvidado(a,cv)||'(sem cadastro de contato: a secretária precisará avisar por outro meio)'})});
+  itens.sort((x,y)=>x.dias-y.dias||x.nome.localeCompare(y.nome));
+  const fila=itens.filter(i=>!LB.lib[i.chave]),aprov=itens.filter(i=>LB.lib[i.chave]==='aprovado'),disp=itens.filter(i=>LB.lib[i.chave]==='dispensado');
+  const linha=i=>`<div class="row lm" data-k="${esc(i.chave)}"><div style="min-width:0"><label class="chk" style="margin:0"><input type="checkbox" class="lk" checked><span><b>${esc(i.nome)}</b> <span class="pill ${i.sug[1]}">${esc(i.sug[0])}</span>${i.tem?'':' <span class="pill bad">sem telefone</span>'}</span></label>
+      <div class="help">${esc(i.det)}</div><details><summary class="help">Ver a mensagem</summary><div class="help" style="white-space:pre-wrap;margin-top:4px">${esc(i.texto)}</div></details></div>
+      <div class="acts"><button class="sm ldi" type="button">Dispensar</button></div></div>`;
+  $('#v').innerHTML=`<div class="note">Aqui você aprova os lembretes antes de as secretárias poderem enviar. Cada item aprovado libera o botão de WhatsApp para a secretária por até 3 dias, ou até a mensagem ser enviada. <b>Dispensar</b> esconde o lembrete por 3 dias.${ligar?` <br>Há ${ligar} caso(s) para <b>ligar</b>: eles aparecem direto para a secretária, sem aprovação.`:''}</div>
+    <div class="card"><label class="chk" style="margin:0"><input type="checkbox" id="lex" ${LB.exigir?'checked':''}><span>Exigir a minha aprovação antes de a secretária enviar</span></label>
+      <p class="help">Desmarque quando confiar nas regras: aí todos os lembretes já aparecem liberados para as secretárias.</p></div>
+    <div class="card"><h3>Para aprovar ${fila.length?`<span class="pill warn">${fila.length}</span>`:''}</h3>
+      ${fila.length?`<div class="acts" style="margin-bottom:8px"><button class="primary" id="lap" type="button">Aprovar selecionados (${fila.length})</button><button class="sm" id="lt" type="button">Marcar/desmarcar todos</button></div>${fila.map(linha).join('')}`:'<p class="help">Nenhum lembrete esperando aprovação agora.</p>'}</div>
+    ${aprov.length?`<div class="card"><h3>Aprovados, esperando a secretária enviar <span class="pill ok">${aprov.length}</span></h3>${aprov.map(i=>`<div class="row"><div><b>${esc(i.nome)}</b><div class="help">${esc(i.det)}</div></div></div>`).join('')}</div>`:''}
+    ${disp.length?`<p class="help">${disp.length} lembrete(s) dispensado(s) nos últimos 3 dias.</p>`:''}`;
+  const marcados=()=>[...document.querySelectorAll('.lm')].filter(r=>r.querySelector('.lk').checked).map(r=>r.dataset.k);
+  const conta=()=>{const b=$('#lap');if(b){const n=marcados().length;b.textContent=`Aprovar selecionados (${n})`;b.disabled=!n}};
+  document.querySelectorAll('.lk').forEach(x=>x.onchange=conta);
+  if($('#lt'))$('#lt').onclick=()=>{const t=marcados().length<fila.length;document.querySelectorAll('.lk').forEach(x=>x.checked=t);conta()};
+  const decide=async(ch,ok)=>{if(!ch.length)return;const r=await db.rpc('lembrete_decidir',{p_chaves:ch,p_aprovar:ok});if(r.error)return erro(r.error);toast(ok?`${ch.length} lembrete(s) aprovado(s). As secretárias já podem enviar.`:'Lembrete dispensado.');vLembretes()};
+  if($('#lap'))$('#lap').onclick=()=>decide(marcados(),true);
+  document.querySelectorAll('.ldi').forEach(b=>b.onclick=()=>decide([b.closest('.lm').dataset.k],false));
+  $('#lex').onchange=async()=>{const r=await db.from('config').upsert({chave:'lembrete_aprovacao',valor:{exigir:$('#lex').checked}});if(r.error)return erro(r.error);toast($('#lex').checked?'Aprovação exigida.':'Aprovação desligada: tudo liberado para as secretárias.');vLembretes()};
+}
 
 const FUN=['Ministro(a) de Louvor','Vocal','Banda · Teclado','Banda · Violão','Banda · Bateria','Banda · Baixo','Banda · Guitarra'],NAI=['','Soprano','Contralto','Tenor','Baixo'];
 function zap(num,txt){let d=String(num||'').replace(/\D/g,'');if(d.length<10)return null;if(d.length<=11)d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`}
