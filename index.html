@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.18.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.18.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -848,7 +848,7 @@ async function vPendencias(){
     db.rpc('secretarias_lista'),
     db.from('secretaria_semanas').select('semana,perfil_id,original_perfil_id').gte('semana',s0).lte('semana',addDias(h,84)).order('semana'),
     S.papel==='admin'?db.from('config').select('valor').eq('chave','secretarias_ordem').maybeSingle():Promise.resolve({data:null}),
-    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em,prazo_resposta').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
+    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em,prazo_resposta').gte('data',h).lte('data',addDias(h,180)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
     S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em,por').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
   if(e.error)throw e.error;
   if(c.error)return $('#v').innerHTML='<div class="note bad">As pendências precisam da migração 008. Rode o arquivo <b>008_secretarias_pendencias.sql</b> no SQL Editor do Supabase e abra esta aba de novo.</div>';
@@ -869,10 +869,10 @@ async function vPendencias(){
     (q.equipe_membros||[]).forEach(m=>add(m.pessoa_id,(S.pessoas.find(x=>x.id===m.pessoa_id)||{}).naipe||'Integrante',m.confirmacao));
   });
   window.__V21=!apq.error;
-  if(apq.error&&S.temCv)apq=await db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data');
+  if(apq.error&&S.temCv)apq=await db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,lembrete_enviado_em').gte('data',h).lte('data',addDias(h,180)).in('estado',['a_confirmar','aguardando','confirmado']).order('data');
   const sem018=!!acq.error;
   const apCont={};(acq.data||[]).forEach(x=>{(apCont[x.apresentacao_id]=apCont[x.apresentacao_id]||[]).push(x)});
-  const apItens=(apq.data||[]).filter(a=>filtro!=='minhas'||donaDe.get(semanaDe(a.data))===S.uid).map(a=>{const cs=apCont[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000);return {a,cs,dias,c:S.cv.find(x=>x.id===a.convidado_id),dono:donaDe.get(semanaDe(a.data)),sug:sugAp(a,cs,dias,S.cv.find(x=>x.id===a.convidado_id))}}).filter(i=>i.sug);
+  const apItens=(apq.data||[]).filter(a=>filtro!=='minhas'||donaDe.get(semanaDe(a.data))===S.uid).map(a=>{const cs=apCont[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000);return {a,cs,dias,c:S.cv.find(x=>x.id===a.convidado_id),dono:donaDe.get(semanaDe(a.data)),sug:sugAp(a,cs,dias,S.cv.find(x=>x.id===a.convidado_id))}}).filter(i=>i.sug&&(i.dias<=60||i.sug[0]==='Convidar'));
   const ordemAp={'Ligar':0,'Sem resposta: ligar':0,'Observação: gestão decide':1,'Convidar':2,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar confirmação':3,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
   apItens.sort((x,y)=>(ordemAp[x.sug[0]]-ordemAp[y.sug[0]])||x.a.data.localeCompare(y.a.data));
   const gate=(sug,chave)=>{if(!LB.exigir||S.papel==='admin'||!PRECISA_MSG.includes(sug[0]))return null;const st=LB.lib[chave];return st==='aprovado'?null:st==='dispensado'?'dispensado pela gestão':'aguardando aprovação da gestão'};
@@ -883,7 +883,7 @@ async function vPendencias(){
       <div class="acts" style="gap:6px">${gt?`<span class="pill warn">${gt}</span>`:w?`<a class="btn sm awa" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:'<span class="help">sem telefone cadastrado</span>'}
       <button class="sm ar" data-r="confirmou">Confirmou</button><button class="sm ar" data-r="nao_pode">Não pode</button><button class="sm ar" data-r="ligou_sem_atender">Não atendeu</button>${window.__V21?'<button class="sm ar" data-r="observacao">Observação</button>':''}</div></div>`};
   const apHTML=!S.temCv?'':sem018?'<div class="note warn">Os cantores e grupos convidados precisam da migração 018. Rode o arquivo <b>018_cantores_na_tela_das_secretarias.sql</b> no SQL Editor do Supabase.</div>':
-    `<div class="card"><h3>Cantores e grupos convidados ${apItens.length?`<span class="pill warn">${apItens.length}</span>`:''}</h3><p class="help">Mensagem musical dos próximos 60 dias que ainda não está confirmada. Mande a mensagem, e quando responderem, toque em <b>Confirmou</b> ou <b>Não pode</b>.</p>${apItens.length?apItens.map(apLinha).join(''):'<p class="help">Nenhuma apresentação esperando confirmação.</p>'}</div>`;
+    `<div class="card"><h3>Cantores e grupos convidados ${apItens.length?`<span class="pill warn">${apItens.length}</span>`:''}</h3><p class="help">Mensagem musical dos próximos 60 dias que ainda não está confirmada (convites a grupos de outra igreja aparecem com mais antecedência). Mande a mensagem, e quando responderem, toque em <b>Confirmou</b> ou <b>Não pode</b>.</p>${apItens.length?apItens.map(apLinha).join(''):'<p class="help">Nenhuma apresentação esperando confirmação.</p>'}</div>`;
   const ordem={'Ligar':0,'Lembrar e ligar':1,'Pedir agora':2,'Lembrar':3,'Tentar de novo':4,'Aguardando':5,'Ainda cedo':6};
   itens.forEach(i=>i.sug=sugestaoContato(i.dias,i.cs));
   itens.sort((x,y)=>(ordem[x.sug[0]]-ordem[y.sug[0]])||x.q.data.localeCompare(y.q.data)||x.p.nome.localeCompare(y.p.nome));
@@ -1321,11 +1321,11 @@ async function vLembretes(){
   let [e,c,ap,ac]=await Promise.all([
     db.from('equipes').select('id,data,culto,equipe,ministro_id,ministro_confirmacao,equipe_membros(pessoa_id,confirmacao)').gte('data',h).lte('data',fim).order('data'),
     db.from('escala_contatos').select('equipe_id,pessoa_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}),
-    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,prazo_resposta').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
+    S.temCv?db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em,prazo_resposta').gte('data',h).lte('data',addDias(h,180)).in('estado',['a_confirmar','aguardando','confirmado']).order('data'):Promise.resolve({data:[]}),
     S.temCv?db.from('apresentacao_contatos').select('apresentacao_id,resultado,motivo,criado_em').order('criado_em',{ascending:false}):Promise.resolve({data:[]})]);
   if(e.error)throw e.error;
   window.__V21=!ap.error;
-  if(ap.error&&S.temCv)ap=await db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em').gte('data',h).lte('data',addDias(h,60)).in('estado',['a_confirmar','aguardando','confirmado']).order('data');
+  if(ap.error&&S.temCv)ap=await db.from('apresentacoes').select('id,data,culto,convidado_id,descricao,estado,entrada_em').gte('data',h).lte('data',addDias(h,180)).in('estado',['a_confirmar','aguardando','confirmado']).order('data');
   const cE={};(c.data||[]).forEach(x=>{(cE[x.equipe_id+'|'+x.pessoa_id]=cE[x.equipe_id+'|'+x.pessoa_id]||[]).push(x)});
   const cA={};(ac.data||[]).forEach(x=>{(cA[x.apresentacao_id]=cA[x.apresentacao_id]||[]).push(x)});
   const itens=[];let ligar=0;
@@ -1339,7 +1339,7 @@ async function vLembretes(){
     (q.equipe_membros||[]).forEach(m=>add(m.pessoa_id,(S.pessoas.find(x=>x.id===m.pessoa_id)||{}).naipe||'Integrante',m.confirmacao))});
   const obsL=[];
   (ap.data||[]).forEach(a=>{const cs=cA[a.id]||[],dias=Math.round((dt(a.data)-dt(h))/86400000),cv0=S.cv.find(x=>x.id===a.convidado_id),sug=sugAp(a,cs,dias,cv0);
-    if(!sug)return;
+    if(!sug||(dias>60&&sug[0]!=='Convidar'))return;
     if(sug[0].startsWith('Observação')){obsL.push({a,nome:nomeAp(a),txt:(cs.find(x=>x.resultado==='observacao')||{}).motivo||'',det:`${fdl(a.data)} (${a.culto}) · ${dias===0?'hoje':dias===1?'amanhã':'em '+dias+' dias'}`});return}if(/ligar/i.test(sug[0])&&!/Lembrar/.test(sug[0])){ligar++;return}
     if(!PRECISA_MSG.includes(sug[0]))return;
     const cv=S.cv.find(x=>x.id===a.convidado_id);
