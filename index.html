@@ -98,7 +98,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.18.1 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.18.3 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -475,7 +475,7 @@ const prazoConvite=(a,pd)=>{const h=hoje(),p=addDias(h,pd||7),l=addDias(a.data,-
 const fData=d=>{const [y,m,dd]=d.split('-');return dd+'/'+m};
 function textoConvite(a,c,pd){
   if(!c)return '';const pr=a.prazo_resposta||prazoConvite(a,pd);
-  return `Paz${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga (IASD). Gostaríamos de convidar ${c.nome} para a mensagem musical do ${a.culto} de ${fdl(a.data)}. Podem nos dizer até ${fData(pr)} se aceitam ou não poderão participar? Se tiverem alguma observação ou pedido, é só escrever junto. Agradecemos de coração!`}
+  return `Prezado(a)${c.responsavel?', '+prim(c.responsavel):''}! Aqui é do Departamento de Música da Igreja Central de Taguatinga (IASD). Gostaríamos de convidar ${c.nome} para a mensagem musical de ${fdl(a.data)}: duas músicas no ${a.culto} e uma na Escola Sabatina, nessa ordem. Podem nos dizer até ${fData(pr)} se aceitam ou não poderão participar? Se tiverem alguma observação ou pedido, é só escrever junto. Agradecemos de coração!`}
 function zapConvite(a,c,pd){if(!c||!c.contato)return null;return zap(c.contato,textoConvite(a,c,pd))}
 function zapConvidado(a,c){
   if(!c||!c.contato)return null;
