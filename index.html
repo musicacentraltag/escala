@@ -100,7 +100,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.19.0 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.19.1 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -167,7 +167,7 @@ async function viewGestao(){
   const abas=ABAS[papelVis]||ABAS.integrante,tab=abas.some(a=>a[0]===mt[1])?mt[1]:abas[0][0],ym=mt[2]||'';
   const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
   const vc=ehAdm?`<div class="vercomo noprint"><label for="vc">Ver como</label><select id="vc"><option value="">Gestão (todas as abas)</option><option value="secretaria"${ver==='secretaria'?' selected':''}>Secretária</option><option value="ministro"${ver==='ministro'?' selected':''}>Ministro da equipe</option><option value="integrante"${ver==='integrante'?' selected':''}>Integrante</option><option disabled>Pastor (em breve)</option></select><span id="vcp"></span></div>${prev?'<div class="note warn noprint">Você está <b>só visualizando</b> esta tela. Os botões ficam desativados aqui. Para agir, volte para "Gestão".</div>':''}`:'';
-  app.innerHTML=shell(vc+tabs+'<div id="v"'+(prev?' class="previa"':'')+'><p class="muted">Carregando…</p></div>',out);sair();
+  app.innerHTML=shell(vc+tabs+'<div id="v"'+(prev?' class="previa"':'')+'><p class="muted">Carregando…</p></div>',out);sair();iniciaInatividade();
   if(ehAdm)$('#vc').onchange=e=>{window.__ver=e.target.value;const alvo={secretaria:'#/pendencias',ministro:'#/minhaequipe',integrante:'#/minhas','':'#/painel'}[e.target.value];if(location.hash!==alvo)location.hash=alvo;else rota()};
   try{
     if(papelVis==='ministro_equipe'||papelVis==='integrante'){
@@ -1380,6 +1380,32 @@ async function vFeriados(){
   document.querySelectorAll('.fed').forEach(b=>b.onclick=()=>form(S.feriados.find(x=>x.id===+b.closest('.fr').dataset.id)));
   document.querySelectorAll('.fok').forEach(b=>b.onclick=async()=>{const r=await db.from('feriados').update({confirmado:true}).eq('id',+b.closest('.fr').dataset.id);if(r.error)return erro(r.error);toast('Confirmado.');vFeriados()});
 }
+
+/* ---------- Fechar a sessão após 15 min sem uso (só para quem entrou com Google; o link pessoal não é sessão) ---------- */
+const INATIVO_MIN=15,INATIVO_AVISO_MIN=14;
+let _inat=null;
+function iniciaInatividade(){
+  if(_inat)return;
+  _inat={ult:Date.now(),aviso:false};
+  const marca=()=>{if(!_inat.aviso)_inat.ult=Date.now()};
+  ['mousemove','mousedown','keydown','touchstart','scroll','click'].forEach(e=>window.addEventListener(e,marca,{passive:true}));
+  const tira=()=>{const b=document.getElementById('inat');if(b)b.remove();_inat.aviso=false};
+  setInterval(async()=>{
+    const ocioso=(Date.now()-_inat.ult)/60000;
+    if(ocioso>=INATIVO_MIN){
+      try{sessionStorage.setItem('sim_inativo','1')}catch(e){}
+      try{await db.auth.signOut()}catch(e){}
+      location.hash='';location.reload();return}
+    if(ocioso>=INATIVO_AVISO_MIN&&!_inat.aviso){
+      _inat.aviso=true;
+      const d=document.createElement('div');d.id='inat';d.className='noprint';d.setAttribute('role','alert');
+      d.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;background:var(--surface);border:2px solid var(--warn);border-radius:10px;padding:12px 16px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:92vw;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+      d.innerHTML='<span>Por segurança, sua sessão fecha em 1 minuto por falta de uso.</span><button class="primary" id="inatok" type="button">Continuar conectado</button>';
+      document.body.appendChild(d);
+      document.getElementById('inatok').onclick=()=>{_inat.ult=Date.now();tira()}}
+  },15000);
+}
+try{if(sessionStorage.getItem('sim_inativo')){sessionStorage.removeItem('sim_inativo');setTimeout(()=>{try{toast('Sua sessão foi encerrada por inatividade (15 min). Entre de novo.')}catch(e){}},900)}}catch(e){}
 
 
 /* ---------- Lembretes: fila de aprovação da gestão (migração 019) ---------- */
