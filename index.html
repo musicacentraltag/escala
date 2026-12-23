@@ -81,6 +81,8 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted);m
 .chk.sel{background:var(--ok-soft);border-radius:6px;padding:2px 6px}
 
 .vercomo{display:flex;align-items:center;gap:8px;margin-bottom:10px}.vercomo label{font-size:13px;color:var(--muted);font-weight:600}.vercomo select{max-width:240px}.previa button:not(.keep),.previa select,.previa input,.previa textarea,.previa a.btn{pointer-events:none;opacity:.55}
+.fer{font-size:11px;font-weight:700;color:var(--ok);line-height:1.2}.fer.fc{color:var(--warn)}.cd.hol{border-color:var(--ok)}
+.frisk{font-size:12px;color:var(--warn);font-weight:600}
 </style>
 </head>
 <body>
@@ -98,7 +100,7 @@ const hoje=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMont
 function toast(t){const el=$('#toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',3200)}
 const base=location.origin+location.pathname;
 const db=supabase.createClient(CFG.url,CFG.key,{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});
-const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.18.3 · <a href="privacidade.html">Privacidade</a></p>`;
+const shell=(inner,right='')=>`<header class="top"><div><b>SIM</b><small>Sistema Integrado de Ministérios · IASD Central de Taguatinga</small></div><div class="acts">${right}</div></header>${inner}<p class="help noprint" style="margin-top:28px;text-align:center">SIM · versão 0.19.0 · <a href="privacidade.html">Privacidade</a></p>`;
 const erro=e=>toast('Não foi possível concluir: '+(e&&e.message||e));
 
 /* ============ LINK PESSOAL (sem login) ============ */
@@ -127,7 +129,7 @@ async function viewLink(token,op={}){
     <div class="acts"><span class="pill ${est[e.confirmacao]?.[1]||''}">${est[e.confirmacao]?.[0]||''}</span>
     <button class="sm" data-c="${e.equipe_id}" data-v="confirmado">Confirmo</button><button class="sm" data-c="${e.equipe_id}" data-v="recusou">Não posso</button><button class="sm" data-tr="${e.equipe_id}">Pedir troca</button></div></div>`).join('')||vz;
   const {ini:sI,fim:sF}=semanaRef(),EL=[...(info.escalas||[]),...await carregaGrupos(token)].sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0),naSem=EL.filter(e=>e.data>=sI&&e.data<=sF),depois=EL.filter(e=>!(e.data>=sI&&e.data<=sF));
-  const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info),dd=await carregaDados(token),ddHTML=dadosHTML(dd);
+  const recs=await carregaRecorrentes(token),recHTML=recorrentesHTML(recs,info),dd=await carregaDados(token),ddHTML=dadosHTML(dd);FERLINK=await carregaFeriadosLink(token);
   const ind=(info.indisponiveis||[]).map(d=>`<div class="row"><span>${fd(d)}</span><button class="sm danger" data-rm="${d}">Remover</button></div>`).join('')||'<p class="muted">Nenhuma data marcada.</p>';
   draw(`${bAc}${op.msg?`<div class="note ${op.warn?'warn':'ok'}">${esc(op.msg)}</div>`:''}<h2>Olá, ${esc(info.nome.split(' ')[0])}</h2><p class="help">${esc(info.funcao||'')}${info.naipe?' · '+esc(info.naipe):''}</p>
     <div class="card"><h3>Esta semana <span class="help">(${fSem(sI)})</span></h3>${mk(naSem,'<p class="muted">Você não está escalado(a) nesta semana.</p>')}</div>${depois.length?`<div class="card"><h3>Próximas escalas</h3>${mk(depois,'')}</div>`:''}${trocasHTML(info)}
@@ -155,12 +157,12 @@ async function viewGestao(){
   if(!perfil.ativo){app.innerHTML=shell(`<div class="card"><h2>Aguardando liberação</h2><p>Você entrou como <b>${esc(perfil.email)}</b>, mas a gestão do departamento ainda não liberou o seu acesso.</p><p class="muted">Avise a diretora ou o adjunto do departamento e volte aqui depois.</p></div>`,out);sair();return}
   if(!['admin','secretaria','ministro_equipe','integrante'].includes(perfil.papel)){app.innerHTML=shell(`<div class="card"><h2>Olá${perfil.nome?', '+esc(perfil.nome.split(' ')[0]):''}</h2><p>O seu acesso está ativo como <b>${esc(perfil.papel)}</b>.</p><p class="muted">As telas deste perfil chegam nas próximas versões. Enquanto isso, use o seu link pessoal para ver a escala e marcar disponibilidade.</p></div>`,out);sair();return}
   fechaModal();VL.box=null;VL.prev=false;
-  const mt=location.hash.match(/^#\/(painel|pendencias|lembretes|calendario|montar|pessoas|convidados|equipes|acessos|termo|minhas|minhaequipe)(?:\/(\d{4}-\d{2}))?/)||[];
+  const mt=location.hash.match(/^#\/(painel|pendencias|lembretes|feriados|calendario|montar|pessoas|convidados|equipes|acessos|termo|minhas|minhaequipe)(?:\/(\d{4}-\d{2}))?/)||[];
   if(!window.__acc){window.__acc=1;try{db.rpc('registrar_acesso').then(()=>{},()=>{})}catch(e){}}
   const real=perfil.papel,ehAdm=real==='admin',ver=ehAdm?(window.__ver||''):'',prev=ehAdm&&ver!=='';
   const papelVis=prev?({secretaria:'secretaria',ministro:'ministro_equipe',integrante:'integrante'})[ver]:real;
   S.papel=(prev&&ver!=='secretaria')?'admin':(prev?'secretaria':real);
-  const ABAS={admin:[['painel','Painel'],['pendencias','Pendências'],['lembretes','Lembretes'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['acessos','Acessos'],['termo','Termo']],
+  const ABAS={admin:[['painel','Painel'],['pendencias','Pendências'],['lembretes','Lembretes'],['feriados','Feriados'],['calendario','Calendário'],['montar','Montar mês'],['pessoas','Pessoas'],['convidados','Cantores e grupos'],['equipes','Equipes'],['acessos','Acessos'],['termo','Termo']],
     secretaria:[['pendencias','Pendências']],ministro_equipe:[['minhaequipe','Minha equipe'],['minhas','Minhas escalas']],integrante:[['minhas','Minhas escalas']]};
   const abas=ABAS[papelVis]||ABAS.integrante,tab=abas.some(a=>a[0]===mt[1])?mt[1]:abas[0][0],ym=mt[2]||'';
   const tabs=`<nav class="tabs">${abas.map(([k,n])=>`<a href="#/${k}" class="${tab===k?'on':''}">${n}</a>`).join('')}</nav>`;
@@ -180,7 +182,7 @@ async function viewGestao(){
         if(!pp)return $('#v').innerHTML='<div class="note">Não há ninguém para visualizar neste papel.</div>'}
       await ({minhas:()=>vMinhas(pp),minhaequipe:()=>vMinhaEquipe(pp)})[tab]();return}
     await carregaBase(session.user.id);
-    await ({painel:vPainel,pendencias:vPendencias,lembretes:vLembretes,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,acessos:vAcessos,termo:vTermo})[tab]()}
+    await ({painel:vPainel,pendencias:vPendencias,lembretes:vLembretes,feriados:vFeriados,calendario:()=>vCalendario(ym),montar:()=>vMontar(ym),pessoas:vPessoas,convidados:vConvidados,equipes:vEquipes,acessos:vAcessos,termo:vTermo})[tab]()}
   catch(e){$('#v').innerHTML=`<div class="note bad">Não foi possível carregar: ${esc(e.message||e)}</div>`}
 }
 /* ===== Funções puras (sem tela): datas, rodízio de equipes e de direção ===== */
@@ -244,6 +246,7 @@ function analisaVozes(ids,pessoas){
   return {cont,repetidas,faltam,outros,completa:!repetidas.length&&!faltam.length}
 }
 
+let FERLINK=[];
 /* ============ ÁREA DA GESTÃO (v0.2) ============ */
 const S={};
 const ESTADO_AP={a_confirmar:['A confirmar','warn'],aguardando:['Aguardando resposta','warn'],confirmado:['Confirmado','ok'],recusou:['Recusou','bad'],cancelado:['Cancelado','']};
@@ -284,6 +287,7 @@ async function carregaBase(uid){
   const c={};(cf.data||[]).forEach(x=>c[x.chave]=x.valor);
   S.dirNomes=Array.isArray(c.direcao_nomes)&&c.direcao_nomes.length?c.direcao_nomes:['Angélica','Valdemar','Keila'];
   S.envio=!!(c.envio_links&&c.envio_links.liberado);
+  await carregaFeriadosAdm();
 }
 /* dados de um intervalo de datas */
 async function carregaPeriodo(ini,fim){
@@ -381,7 +385,7 @@ async function abrirEditor(data,culto,depois){
       <label class="f">Equipe${S.G.length?`<select id="eq">${opt('','Sem equipe',noG?nome0:(nome0?'__outra':''))}${S.G.map(g=>opt(g.nome,g.nome,noG?nome0:'')).join('')}${opt('__outra','Equipe avulsa (montar do zero)…',noG?'':(nome0?'__outra':''))}</select><input id="eqo" placeholder="Nome da equipe" maxlength="30" value="${noG?'':esc(nome0)}" ${noG||!nome0?'hidden':''}>`:`<input id="eq" value="${esc(nome0)}" maxlength="30" placeholder="Equipe A">`}</label>
       <div class="f"><span>Ministro(a)</span><div class="acts" style="gap:8px;align-items:center"><b id="mitxt" style="color:var(--fg);font-weight:600"></b><button class="sm" type="button" id="mitr">Trocar</button></div><select id="mi" hidden>${opt('','—',eq?eq.ministro_id||'':'')}${S.pessoas.filter(x=>/^Minist/.test(x.funcao)).map(x=>opt(x.id,x.nome,eq?eq.ministro_id||'':'')).join('')}</select></div>
       <label class="f">Direção de música<select id="di">${opt('','—',C.dir)}${S.dirNomes.map(n=>opt(n,n,C.dir)).join('')}${C.dir&&!S.dirNomes.includes(C.dir)?opt(C.dir,C.dir,C.dir):''}</select></label></div>
-    <div id="av"></div><div id="vz"></div>
+    ${riscoTexto(data)?`<div class="note warn" id="fvr">⚠ ${esc(riscoTexto(data))}. Risco de ausência: é uma sugestão de atenção, a decisão é da gestão.</div>`:''}<div id="av"></div><div id="vz"></div>
     <details id="aj"><summary class="help" style="cursor:pointer">Integrantes (<span id="nint">0</span>) — ajuste só para exceções</summary>
       <div class="members" style="margin-top:6px">${[...S.pessoas].sort((x,y)=>(memAtual.has(y.id)-memAtual.has(x.id))||x.nome.localeCompare(y.nome)).map(x=>`<label class="chk${memAtual.has(x.id)?' sel':''}"><input type="checkbox" class="im" value="${x.id}" ${memAtual.has(x.id)?'checked':''}><span>${esc(x.nome)} <span class="help">${esc(x.naipe||x.funcao)}</span></span></label>`).join('')}</div></details>
     ${S.temCv?`<h3 style="margin-top:14px">Mensagem musical (cantores e grupos)</h3><div id="aps">${C.aps.map(apRow).join('')}</div>
@@ -520,7 +524,8 @@ function calHTML(ym,P){
   for(let i=0;i<off;i++)h+='<div class="cd off"></div>';
   for(let d=ini;d<=fim;d=addDias(d,1)){
     const cs=por[d]||[];
-    h+=`<div class="cd ${cs.length?'':'off'}"><div class="dn">${+d.slice(8)}<span class="wdm"> · ${WD[dow(d)]}</span></div>${cs.map(chipHTML).join('')}</div>`}
+    const fh=feriadosDo(d).length>0,rk=cs.length&&!fh&&riscoFeriado(d).length;
+    h+=`<div class="cd ${cs.length||fh?'':'off'}${fh?' hol':''}"><div class="dn">${+d.slice(8)}<span class="wdm"> · ${WD[dow(d)]}</span></div>${ferTagHTML(d)}${rk?`<div class="frisk" title="${esc(riscoTexto(d))}">⚠ feriadão</div>`:''}${cs.map(chipHTML).join('')}</div>`}
   return h+'</div>';
 }
 function textoMes(ym,P){
@@ -590,7 +595,7 @@ async function vMontar(ym){
     $('#v').innerHTML=`<div class="acts noprint" style="justify-content:space-between;margin-bottom:10px"><div class="acts"><a class="btn sm" href="#/montar/${somaMes(ym,-1)}">◀</a><b style="font-size:18px;align-self:center">${esc(nomeMes(ym))}</b><a class="btn sm" href="#/montar/${somaMes(ym,1)}">▶</a></div>
       <div class="acts"><button id="su">Sugerir rodízio nas vazias</button><button id="ss">Preencher substitutos</button><button class="primary" id="sv">Salvar mês</button></div></div>
       <div class="note">A sugestão preenche só o que está vazio: escolhe a equipe que está há mais tempo sem servir e evita quem marcou indisponibilidade; a direção segue a ordem ${esc(S.dirNomes.join(' → '))}, de sábado a quarta. Você pode trocar qualquer linha antes de salvar. Para uma formação diferente das equipes A a H, escolha <b>➕ Equipe avulsa…</b> na linha. Linhas já escaladas não são alteradas aqui (para mudar, use o Calendário).<br><b>Importante:</b> o que está marcado “não salvo ainda” só aparece para as pessoas depois de clicar em <b>Salvar mês</b>.</div>
-      <div class="card" style="padding:6px 16px">${rows.map((r,i)=>`<div class="row mr ${r.sug||r.sugD?'sug':''}"><div style="min-width:150px"><b>${fdl(r.data)}</b><div class="help">${esc(CULTO_CURTO[r.culto]||r.culto)}</div></div>
+      <div class="card" style="padding:6px 16px">${rows.map((r,i)=>`<div class="row mr ${r.sug||r.sugD?'sug':''}"><div style="min-width:150px"><b>${fdl(r.data)}</b><div class="help">${esc(CULTO_CURTO[r.culto]||r.culto)}</div>${riscoTexto(r.data)?`<div class="frisk">⚠ ${esc(riscoTexto(r.data))}</div>`:''}</div>
         <div class="acts">${r.eqId?`<span class="pill ok">${esc(r.eqNome)}</span>`:`<select data-i="${i}" class="se"><option value="">— sem escala —</option>${S.G.map(g=>opt(g.nome,g.nome,r.eq)).join('')}${r.avulsa?opt(r.avulsa.nome,r.avulsa.nome+' (avulsa)',r.eq):''}<option value="__avulsa">➕ Equipe avulsa…</option></select>${r.avulsa?`<button class="sm mav" type="button" data-i="${i}">Editar equipe avulsa</button>`:''}${r.avulsa?`<div class="help" style="flex-basis:100%">Ministro(a): <b>${esc(r.avulsa.min?nomeP(r.avulsa.min):'—')}</b> · Integrantes (${r.avulsa.mem.length}): ${esc(r.avulsa.mem.map(nomeP).join(', ')||'nenhum')}</div>`:''}${!r.eqId&&r.eq?'<span class="pill warn">não salvo ainda</span>':''}`}
         <select data-i="${i}" class="sd"><option value="">Direção…</option>${S.dirNomes.map(n=>opt(n,n,r.dir)).join('')}</select>${aviso(r)}
         ${subHTML(r,i)}${r.aps.length?`<span class="help">♪ ${esc(r.aps.map(nomeAp).join(', '))}</span>`:''}</div></div>`).join('')}</div>
@@ -1033,7 +1038,7 @@ function paginaImpressao(ym,cultos,num){
     const aps=c.aps.filter(a=>a.estado!=='cancelado');
     const msg=aps.length?esc(aps.map(nomeAp).join(' + ')):vazio;
     const sit=aps.length?esc([...new Set(aps.map(a=>SIT_AP[a.estado]||''))].join(' / ')):vazio;
-    return `<tr class="${sab?'sab':''}"><td class="d">${c.data.slice(8)}/${c.data.slice(5,7)}</td><td>${esc(DIA_LONGO[dow(c.data)])}${padrao?'':`<small>${esc(c.culto)}</small>`}</td><td>${equipe}</td><td>${c.dir?esc(c.dir):vazio}</td><td>${msg}</td><td>${sit}</td><td></td></tr>`}).join('');
+    return `<tr class="${sab?'sab':''}"><td class="d">${c.data.slice(8)}/${c.data.slice(5,7)}</td><td>${esc(DIA_LONGO[dow(c.data)])}${padrao?'':`<small>${esc(c.culto)}</small>`}</td><td>${equipe}</td><td>${c.dir?esc(c.dir):vazio}</td><td>${msg}</td><td>${sit}</td><td>${esc(riscoTexto(c.data))}</td></tr>`}).join('');
   return `<section class="pg${linhas.length>16?' compacto':''}"><div class="ph"><b>Escala de Música ${y} · ${MES_NOME[m-1]}</b><span>Departamento de Música · IASD Central de Taguatinga</span></div>
     <table><thead><tr><th>Data</th><th>Dia</th><th>Equipe de louvor</th><th>Direção de música</th><th>Mensagem musical</th><th>Situação</th><th>Anotações</th></tr></thead><tbody>${tr||'<tr><td colspan="7" class="vz" style="padding:18px">Nenhum culto escalado neste mês.</td></tr>'}</tbody></table>
     <div class="pf"><span>Versão de ${hoje().split('-').reverse().join('/')}. Equipes de louvor A a H em rodízio. Escala sujeita à confirmação. Contatos e dados pessoais não aparecem neste documento.</span><span>Página ${num}</span></div></section>`;
@@ -1048,7 +1053,7 @@ function linhasPdf(cultos){
     return {sab:dow(c.data)===6,cel:[c.data.slice(8)+'/'+c.data.slice(5,7),DIA_LONGO[dow(c.data)]+(padrao?'':'\n'+c.culto),
       e?(letra||e.equipe)+(e.ministro_id?' · '+nomeP(e.ministro_id):''):vz,c.dir||vz,
       aps.length?aps.map(nomeAp).join(' + '):vz,
-      aps.length?[...new Set(aps.map(a=>SIT_AP[a.estado]||''))].join(' / '):vz,'']}})}
+      aps.length?[...new Set(aps.map(a=>SIT_AP[a.estado]||''))].join(' / '):vz,riscoTexto(c.data)]}})}
 async function gerarPdfEscala(meses,P){
   await carregaScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
   await carregaScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
@@ -1127,12 +1132,12 @@ function trocasHTML(info){
 }
 const hojeISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function dispHTML(info){
-  const p=info.pedido_mensal;if(!p||!p.mes)return '';
+  const fer=feriadosLinkHTML(FERLINK),p=info.pedido_mensal;if(!p||!p.mes)return fer;
   const mes=nomeMes(String(p.mes).slice(0,7));
   return `<div class="card"><h3>Disponibilidade de ${esc(mes)}</h3>
     ${p.respondido?`<p style="margin:0"><span class="pill ok">Enviada</span> <span class="help">Obrigado! Se mudar algo, marque as datas acima e envie de novo.</span></p>`
     :`<p class="help">Marque acima as datas de ${esc(mes)} em que <b>não</b> pode e toque em enviar. Se pode em todas, é só enviar.${p.prazo?(String(p.prazo).slice(0,10)>=hojeISO()?` Prazo: ${fd(p.prazo)}.`:' O prazo normal já passou, mas você ainda pode enviar. Quanto antes, melhor.'):''}</p><button class="primary" id="dispenv">Enviar minha disponibilidade</button>`}
-    ${p.respondido?`<div class="acts" style="margin-top:8px"><button class="sm" id="dispenv">Enviar de novo</button></div>`:''}</div>`;
+    ${p.respondido?`<div class="acts" style="margin-top:8px"><button class="sm" id="dispenv">Enviar de novo</button></div>`:''}</div>${fer}`;
 }
 function ligaTrocas(token,info){
   const volta=msg=>viewLink(token,{msg});
@@ -1312,6 +1317,69 @@ async function carregaGrupos(token){
 function mkG(e){const s=ESTADO_AP[e.estado]||['',''];
   return `<div class="row"><div><b>${fd(e.data)}</b> · ${esc(e.culto)}<div class="help">♪ ${esc(e.equipe)} · apresentação do seu grupo${e.obs?' · '+esc(e.obs):''}</div></div>
     <div class="acts"><span class="pill ${s[1]}">${esc(s[0])}</span></div></div>`}
+
+/* ---------- Feriados (nacionais e do DF) ---------- */
+const FER_AMBITO={nacional:'Nacional',df:'Distrito Federal',ponto_facultativo:'Ponto facultativo',igreja:'Da igreja'};
+function feriadosDo(d){return (S.feriados||[]).filter(f=>f.data===d)}
+function ferRotulo(f){return f.nome+(f.ambito==='ponto_facultativo'?' (ponto facultativo)':'')+(f.confirmado?'':' (a confirmar)')}
+/* risco de ausência: feriado no próprio dia, ou emenda que forma feriadão com o fim de semana */
+function riscoFeriado(d){
+  const w=dow(d),out=[];
+  const vizinhos={6:[-2,-1,2,3],0:[-3,-2,1,2],3:[-1,1]}[w]||[];
+  feriadosDo(d).forEach(f=>out.push({f,tipo:'dia'}));
+  vizinhos.forEach(o=>{const x=addDias(d,o);feriadosDo(x).forEach(f=>{const wx=dow(x);
+    if(w===3||[1,2,4,5].includes(wx))out.push({f,tipo:w===3?'perto':'feriadao',data:x})})});
+  return out;
+}
+function riscoTexto(d){
+  const L=riscoFeriado(d);if(!L.length)return '';
+  return L.map(r=>r.tipo==='dia'?`Feriado: ${ferRotulo(r.f)}`:`${r.tipo==='feriadao'?'Feriadão':'Perto de feriado'}: ${ferRotulo(r.f)}, ${fdl(r.data)}`).join('; ');
+}
+function ferTagHTML(d){const L=feriadosDo(d);return L.map(f=>`<div class="fer${f.confirmado?'':' fc'}" title="${esc(FER_AMBITO[f.ambito]||'')}">★ ${esc(ferRotulo(f))}</div>`).join('')}
+async function carregaFeriadosAdm(){
+  const r=await db.from('feriados').select('id,data,nome,ambito,confirmado,obs').order('data');
+  S.feriados=r.error?[]:(r.data||[]);S.temFer=!r.error;
+}
+async function carregaFeriadosLink(token){
+  const r=VL.prev&&VL.pessoa?await db.rpc('previa_feriados',{p_pessoa:VL.pessoa}):await db.rpc('link_feriados',{p_token:token});
+  return r.error?[]:(r.data||[])}
+function feriadosLinkHTML(L){
+  if(!L||!L.length)return '';
+  return `<div class="card"><h3>Feriados dos próximos meses</h3><p class="help">Pense neles ao marcar as datas em que não pode. Os marcados com "a confirmar" dependem de decreto.</p>
+    ${L.map(f=>`<div class="row"><div><b>${fdl(f.data)}</b> · ${esc(f.nome)}${f.ambito==='ponto_facultativo'?' <span class="help">(ponto facultativo)</span>':''}${f.confirmado?'':' <span class="pill warn">a confirmar</span>'}</div></div>`).join('')}</div>`;
+}
+async function vFeriados(){
+  await carregaFeriadosAdm();
+  if(!S.temFer){$('#v').innerHTML=`<div class="note warn">Os feriados ainda não estão ativados. Rode o arquivo <b>022_feriados.sql</b> no Supabase.</div>`;return}
+  const hj=hoje(),ano=+(S.ferAno||hj.slice(0,4));
+  const lista=S.feriados.filter(f=>+f.data.slice(0,4)===ano);
+  const pend=lista.filter(f=>!f.confirmado).length;
+  $('#v').innerHTML=`<div class="note">Os feriados aparecem no Calendário, no Montar mês, no PDF e na tela de disponibilidade de cada pessoa. Onde há feriado ou feriadão, o sistema só <b>avisa</b>: a decisão de trocar a escala é sua. Pontos facultativos e alguns feriados dependem de decreto; confira e marque como confirmado.</div>
+    <div class="acts" style="margin-bottom:10px"><a class="btn sm" href="#/feriados" id="fa_m">◀</a><b style="font-size:18px;align-self:center">${ano}</b><a class="btn sm" href="#/feriados" id="fa_p">▶</a><button class="primary" id="fnovo" style="margin-left:auto">+ Adicionar</button></div>
+    ${pend?`<p class="help"><span class="pill warn">${pend}</span> a confirmar neste ano.</p>`:''}
+    <div class="card" style="padding:6px 16px">${lista.length?lista.map(f=>`<div class="row fr" data-id="${f.id}"><div style="min-width:0"><b>${fdl(f.data)}</b> · ${esc(f.nome)} <span class="pill">${esc(FER_AMBITO[f.ambito]||f.ambito)}</span> ${f.confirmado?'<span class="pill ok">confirmado</span>':'<span class="pill warn">a confirmar</span>'}${f.obs?`<div class="help">${esc(f.obs)}</div>`:''}</div>
+      <div class="acts">${f.confirmado?'':'<button class="sm fok" type="button">Confirmar</button>'}<button class="sm fed" type="button">Editar</button></div></div>`).join(''):'<p class="help">Nenhum feriado cadastrado neste ano.</p>'}</div>`;
+  const troca=n=>{S.ferAno=ano+n;vFeriados()};
+  $("#fa_m").onclick=e=>{e.preventDefault();troca(-1)};$("#fa_p").onclick=e=>{e.preventDefault();troca(1)};
+  const form=f=>{
+    modal(`<h3>${f?'Editar feriado':'Novo feriado'}</h3>
+      <label class="f">Data<input type="date" id="fd" value="${f?f.data:''}"></label>
+      <label class="f">Nome<input id="fn" maxlength="80" value="${f?esc(f.nome):''}"></label>
+      <label class="f">Tipo<select id="fm">${Object.entries(FER_AMBITO).map(([k,v])=>opt(k,v,f?f.ambito:'nacional')).join('')}</select></label>
+      <label class="chk"><input type="checkbox" id="fc" ${!f||f.confirmado?'checked':''}><span>Confirmado</span></label>
+      <label class="f">Observação (opcional)<input id="fo" maxlength="200" value="${f&&f.obs?esc(f.obs):''}"></label>
+      <div class="acts"><button class="primary" id="fs">Salvar</button><button id="fx">Cancelar</button>${f?'<button class="danger" id="fr" style="margin-left:auto">Remover</button>':''}</div>`);
+    $('#fx').onclick=fechaModal;
+    $('#fs').onclick=async()=>{const row={data:$('#fd').value,nome:$('#fn').value.trim(),ambito:$('#fm').value,confirmado:$('#fc').checked,obs:$('#fo').value.trim()||null};
+      if(!row.data||!row.nome)return toast('Preencha a data e o nome.');
+      const r=f?await db.from('feriados').update(row).eq('id',f.id):await db.from('feriados').insert(row);
+      if(r.error)return erro(r.error);fechaModal();toast('Salvo.');vFeriados()};
+    if(f)$('#fr').onclick=async()=>{if(!confirm('Remover este feriado?'))return;const r=await db.from('feriados').delete().eq('id',f.id);if(r.error)return erro(r.error);fechaModal();toast('Removido.');vFeriados()};
+  };
+  $('#fnovo').onclick=()=>form(null);
+  document.querySelectorAll('.fed').forEach(b=>b.onclick=()=>form(S.feriados.find(x=>x.id===+b.closest('.fr').dataset.id)));
+  document.querySelectorAll('.fok').forEach(b=>b.onclick=async()=>{const r=await db.from('feriados').update({confirmado:true}).eq('id',+b.closest('.fr').dataset.id);if(r.error)return erro(r.error);toast('Confirmado.');vFeriados()});
+}
 
 
 /* ---------- Lembretes: fila de aprovação da gestão (migração 019) ---------- */
